@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coleta na minha rua</title>
+<link rel="stylesheet" href="../vendor/leaflet.css">
+<script defer src="../vendor/leaflet.js"></script>
+<script defer src="busca-mapa.js?v=20261216-vidro2"></script>
+<style>
+  :root{--bg:#0f172a;--panel:#1e293b;--panel2:#243349;--ink:#e2e8f0;--mut:#94a3b8;
+        --line:#334155;--acc:#38bdf8;--ok:#34d399;--num:#f8fafc}
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);
+    font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-text-size-adjust:100%}
+  a{color:var(--acc)}
+  .pular{position:absolute;left:-9999px;top:0;background:var(--panel2);color:var(--num);
+    padding:10px 14px;z-index:1000;border-radius:0 0 8px 0}
+  .pular:focus{left:0}
+  :focus-visible{outline:3px solid #fbbf24;outline-offset:2px}
+
+  h3{font-size:1rem;margin:18px 0 8px;color:var(--num)}
+  h4{font-size:1rem;margin:0 0 3px;color:var(--acc)}
+  .modalidade{padding-top:10px;margin-top:10px;border-top:1px solid var(--line)}
+  .dim,details{font-size:.85rem;color:var(--mut)}
+  details{margin-top:18px}
+  summary{cursor:pointer;color:var(--acc)}
+  .res{overflow-wrap:anywhere}
+  .aviso+.res{margin-top:12px}
+  .tudo{max-width:640px;margin:0 auto;padding:20px 16px 36px}
+  header h1{font-size:1.35rem;margin:0;color:var(--num)}
+  header p{margin:4px 0 0;color:var(--mut);font-size:.86rem}
+
+  form{margin:20px 0 0}
+  label{display:block;font-size:.82rem;color:var(--mut);margin:0 0 6px}
+  #busca{width:100%;padding:14px 14px;font-size:1.05rem;background:var(--panel2);
+    color:var(--num);border:1px solid var(--line);border-radius:10px;font:inherit}
+  #busca::placeholder{color:var(--mut)}
+  #busca:focus{border-color:var(--acc);outline:none}
+
+  ul.sug{list-style:none;margin:8px 0 0;padding:0}
+  ul.sug li{margin:0}
+  ul.sug button{display:block;width:100%;text-align:left;padding:12px 14px;font-size:1rem;
+    background:var(--panel);color:var(--ink);border:1px solid var(--line);border-top:0;
+    cursor:pointer;font:inherit}
+  ul.sug li:first-child button{border-top:1px solid var(--line);border-radius:8px 8px 0 0}
+  ul.sug li:last-child button{border-radius:0 0 8px 8px}
+  ul.sug button:hover,ul.sug button:focus-visible{background:var(--panel2);border-color:var(--acc)}
+  ul.sug .vazia{padding:12px 14px;color:var(--mut);border:1px solid var(--line);border-radius:8px}
+
+  #resultado{margin:20px 0 0}
+  #resultado h2{font-size:1.1rem;margin:0 0 10px;color:var(--num)}
+  .res{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:14px 16px;margin:0 0 10px}
+  .res .rota{font-weight:700;color:var(--acc);font-size:1rem;margin:0 0 6px}
+  .res .linha{margin:2px 0;color:var(--ink)}
+  .res .linha strong{color:var(--num)}
+  .res .linha.dim{color:var(--mut);font-size:.82rem}
+  .res .numero{display:inline-block;background:var(--panel2);border:1px solid var(--acc);
+    color:var(--acc);border-radius:6px;padding:1px 8px;font-size:.82rem;margin-left:6px}
+  .res .outras{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);
+    color:var(--mut);font-size:.82rem}
+
+  .status{margin-top:6px;padding:4px 0;
+    font-size:.82rem;color:var(--mut);min-height:20px}
+  .status.erro{color:#f87171}
+  .aviso{color:var(--mut);font-size:.78rem;margin:14px 0 0;line-height:1.4}
+  .espacial{margin:10px 0 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink)}
+  .espacial summary{padding:12px 14px;font-weight:650;font-size:.96rem}
+  .espacial p,.espacial .leitura{margin:0 14px 10px}
+  .espacial .leitura{margin-top:10px;color:var(--num);white-space:pre-line}
+  .espacial .mapa{height:clamp(310px,46vh,465px);z-index:0;color:#182236;background:#e6edf0}
+  .espacial .opcoes:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:10px 14px}
+  .espacial label{color:var(--ink);margin:0;display:flex;align-items:center;gap:5px;min-height:34px}
+  .espacial [hidden]{display:none}
+  .espacial button,.espacial select{font:inherit;color:var(--num);background:var(--panel2);padding:8px;border:1px solid #60758b;border-radius:7px;cursor:pointer}
+  .espacial input{width:17px;height:17px;margin:0;accent-color:var(--acc)}
+  .espacial .camada::after{content:"";width:14px;height:6px;border-radius:3px;background:var(--cor);border:1px solid #ffffff70}
+  .espacial .ajuda,.espacial .legenda{color:#b9c9da;font-size:.8rem}
+  .espacial .falha,.espacial .fundo{color:#ffce85}
+</style>
+</head>
+<body>
+<a class="pular" href="#busca">Pular para a busca</a>
+<div class="tudo">
+  <header>
+    <h1>Coleta na minha rua</h1>
+    <p id="meta">carregando o índice de ruas…</p>
+  </header>
+
+  <form role="search" onsubmit="return false">
+    <label for="busca">Digite sua rua (e, se quiser, o número da porta)</label>
+    <input type="search" id="busca" placeholder="Ex.: Av. da Saudade, 123 ou Almeida Coelho" autocomplete="off" spellcheck="false">
+  </form>
+
+  <ul class="sug" id="sugestoes" role="listbox" aria-label="Ruas encontradas"></ul>
+
+  <div class="status" id="status" aria-live="polite"></div>
+  <section id="resultado" aria-live="polite"></section>
+
+  <p class="aviso">Consulta experimental. Um trajeto, um trecho dentro da área ou um registro de GPS não confirmam atendimento. A falta de dados também não indica ausência de coleta.</p>
+  <p class="aviso"><a href="revisao-pontos.html">Revisar locais de apresentação dos resíduos</a></p>
+  <details>
+    <summary>Fontes e limites da consulta</summary>
+    <p>O cadastro de lotes e unidades identifica a porta. A busca compara as frentes do lote com o eixo da rua a até 30 m. Essa distância serve para associar os mapas.</p>
+    <p>Seletiva · Malha veicular e GPS de despacho da rota. Dias e horários observados se referem à rota inteira. O confronto por área mede dias com movimento em julho e agosto de 2026.</p>
+    <div id="fontes"></div>
+    <p>Mapa · As áreas de vidro vêm de Vidros.kml e dos códigos confirmados no projeto Roteiros. O mapa indica em quais polígonos caem as amostras da frente ou o ponto escolhido. Para vidro, a lista reúne áreas das amostras da frente e registros de GPS próximos; nas outras modalidades, avalia trechos inteiros. A distância no ponto escolhido é aproximada.</p>
+    <p>Programação oficial indisponível nesta busca. Consulte o calendário da COMCAP.</p>
+  </details>
+</div>
+
+
+<script src="busca-endereco.js"></script>
+<script src="busca-parcelas.js"></script>
+<script src="busca-roteiros.js"></script>
+<script>
+(function () {
+  'use strict';
+  var dados = null, extra = null, temSeletiva = false;
+  var buscar = null;
+  var planos = null;
+  function planejado(modalidade, rota) {
+    var t = planos ? descricaoPlanejada(planos, modalidade, rota) : null;
+    return t ? '<p class="linha dim">Planejado (descrição do polígono): ' + esc(t) + '</p>' : '';
+  }
+  var atualNumero = null;
+  var input = document.getElementById('busca');
+  var lista = document.getElementById('sugestoes');
+  var resultado = document.getElementById('resultado');
+  var statusEl = document.getElementById('status');
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function status(m) { statusEl.textContent = m; statusEl.className = 'status'; }
+
+  function mostrarSugestoes(q) {
+    if (!buscar) return;
+    var consulta = buscar(q);
+    atualNumero = consulta.numero;
+    if (!q.trim()) { lista.innerHTML = ''; status(''); return; }
+    var codigos = planos ? buscarCodigo(planos, q).slice(0, 8) : [];
+    var itensCodigo = codigos.map(function (c) {
+      return '<li role="option"><button type="button" data-roteiro="' + esc(c.codigo) + '" data-modalidade="' +
+        esc(c.modalidade) + '">Roteiro ' + esc(c.codigo) + ' · ' + esc(NOMES_MODALIDADE[c.modalidade]) + '</button></li>';
+    }).join('');
+    var contagemCodigos = codigos.length === 1 ? '1 roteiro encontrado' : codigos.length + ' roteiros encontrados';
+    if (!consulta.total) {
+      lista.innerHTML = itensCodigo || '<li class="vazia">' + (consulta.semVinculo
+        ? 'rua cadastrada, sem vínculo nos mapas consultados'
+        : 'nenhuma rua com esse nome') + '</li>';
+      status(codigos.length ? contagemCodigos : '');
+      return;
+    }
+    lista.innerHTML = itensCodigo + consulta.sugestoes.map(function (rua) {
+      return '<li role="option"><button type="button" data-rua="' + esc(rua) + '">' + esc(rua) + '</button></li>';
+    }).join('');
+    var contagem = consulta.total === 1 ? '1 rua encontrada' : consulta.total + ' ruas encontradas';
+    if (consulta.total > consulta.sugestoes.length) contagem += ' · exibindo as ' + consulta.sugestoes.length + ' primeiras';
+    if (codigos.length) contagem = contagemCodigos + ' · ' + contagem;
+    status(consulta.semVinculo ? 'Rua cadastrada sem vínculo no mapa. Confira os nomes semelhantes.' : contagem);
+  }
+
+  function mostrarRoteiro(codigo, modalidade) {
+    if (typeof mapaBusca !== 'undefined') mapaBusca.fechar();
+    var texto = descricaoPlanejada(planos, modalidade, codigo);
+    var ruas = ruasDoRoteiro(extra, temSeletiva ? dados : null, modalidade, codigo);
+    var html = '<h2>Roteiro ' + esc(codigo) + ' · ' + esc(NOMES_MODALIDADE[modalidade]) + '</h2><div class="res"><p class="linha">' +
+      (texto ? 'Planejado (descrição do polígono): <strong>' + esc(texto) + '</strong>' : 'Sem descrição de dias e horário no polígono.') +
+      '</p></div>';
+    if (modalidade === 'vidro') {
+      html += '<p class="aviso">O vidro não é classificado por trecho. Pesquise a rua com o número da porta para ver a área e o GPS junto à frente.</p>';
+    } else if (!ruas.length) {
+      html += '<div class="res">Nenhuma rua vinculada a este roteiro nos mapas consultados.</div>';
+    } else {
+      html += '<h3>Ruas atendidas (' + ruas.length.toLocaleString('pt-BR') + ')</h3><ul class="sug">' +
+        ruas.slice(0, 50).map(function (r) { return '<li><button type="button" data-rua="' + esc(r) + '">' + esc(r) + '</button></li>'; }).join('') +
+        '</ul>' + (ruas.length > 50 ? '<p class="linha dim">Exibindo as 50 primeiras.</p>' : '');
+    }
+    resultado.innerHTML = html;
+    status('');
+  }
+
+  // Usa referências do mesmo lado da numeração (pares ou ímpares).
+  function vizinhos(numeros, numero) {
+    var antes = null, depois = null;
+    numeros.forEach(function (n) {
+      if (n % 2 !== numero % 2) return;
+      if (n < numero && (antes === null || n > antes)) antes = n;
+      if (n > numero && (depois === null || n < depois)) depois = n;
+    });
+    return { antes: antes, depois: depois };
+  }
+
+  function cartao(rota, numeroInfo) {
+    var info = dados.roteiros[rota] || {};
+    var dias = info.dias && info.dias.length ? info.dias.join(', ') : 'dias não observados';
+    var hora = info.horario || '—';
+    var cob = (info.cobertura && info.cobertura !== '—') ? ' · dias planejados com registro no GPS · ' + info.cobertura : '';
+    return '<div class="res">' +
+           '<div class="rota">Rota ' + esc(rota) +
+           (numeroInfo ? ' <span class="numero">nº ' + esc(numeroInfo) + '</span>' : '') + '</div>' +
+           '<div class="linha">Dias observados na rota · <strong>' + esc(dias) + '</strong></div>' +
+           '<div class="linha">Horário observado · <strong>' + esc(hora) + '</strong></div>' +
+           '<div class="linha dim">Movimento na área em ' + esc(info.dias_com_mov) + ' dias' + esc(cob) + '</div>' +
+           planejado('seletiva', rota) +
+           '</div>';
+  }
+
+  function dataLocal(d) { return d.split('-').reverse().join('/'); }
+
+  function coberturas(ids, modalidade) {
+    var porRota = new Map();
+    ids.forEach(function (id) {
+      var classes = extra.trechos[id][modalidade] || {};
+      Object.keys(classes).forEach(function (classe) {
+        classes[classe].forEach(function (rota) {
+          if (!porRota.has(rota)) porRota.set(rota, { integral: [], parcial: [] });
+          porRota.get(rota)[classe].push(id);
+        });
+      });
+    });
+    return Array.from(porRota, function (par) {
+      var grupos = par[1];
+      var linhas = ['integral', 'parcial'].filter(function (c) { return grupos[c].length; })
+        .map(function (c) {
+          var ts = grupos[c];
+          return c + (ts.length === 1 ? ' no trecho ' : ' nos trechos ') + ts.join(', ');
+        });
+      return '<p class="linha"><strong>' + esc(par[0]) + '</strong> · ' + esc(linhas.join(' · ')) + '</p>' +
+        planejado(modalidade, par[0]);
+    }).join('');
+  }
+
+  function outrasModalidades(rua, numero, parcelaSelecionada) {
+    if (!extra) return '<p class="aviso">As outras modalidades estão indisponíveis.</p>';
+    var info = extra.ruas[rua];
+    var parcelas = info && info.portas[numero];
+    var porRua = numero === null;
+    var aviso = 'A cobertura indica quanto do trecho fica dentro da área mapeada. O local de apresentação dos resíduos e o atendimento na porta ainda precisam de confirmação.';
+    if (!info || (!porRua && !parcelas)) {
+      return '<h3>Convencional, orgânicos, verdes e vidro</h3><div class="res">' +
+        (porRua ? 'Sem trecho cadastral vinculado à rua.' : 'Sem vínculo cadastral para esta porta. Pesquise sem o número para consultar a rua.') +
+        '</div>';
+    }
+    var grupos = porRua ? [[null, null, info.trechos, {}]] : parcelas;
+    if (grupos.length > 1) aviso = 'Há ' + grupos.length + ' parcelas com esse endereço. ' + aviso;
+    return '<p class="aviso">' + aviso + '</p>' + grupos.map(function (parcela, i) {
+      if (parcelaSelecionada != null && i !== parcelaSelecionada) return ''; 
+      var ids = parcela[2], gps = parcela[3];
+      var codigos = Array.from(new Set(ids.map(function (t) { return extra.trechos[t].codigo; }).filter(Boolean)));
+      var origem = porRua ? 'Trechos cadastrados da rua' :
+        'Porta no cadastro de ' + (parcela[0] === 'lote' ? 'lotes' : 'unidades');
+      if (!porRua && grupos.length > 1) origem = 'Parcela ' + (i + 1) + ' · ' + origem;
+      if (codigos.length) origem += ' · cód. ' + codigos.join(', ');
+      if (codigos.length > 1) origem += ' · Há mais de um logradouro possível.';
+      function apresentar(conteudo) {
+        if (grupos.length <= 3) return '<div class="res"><p class="linha dim">' + esc(origem) + '</p>' + conteudo + '</div>';
+        return '<details class="res"><summary>' + esc(origem) + '</summary>' + conteudo + '</details>';
+      }
+      var mapas = [['convencional', 'Convencional'], ['organicos', 'Orgânicos'], ['verdes', 'Verdes']]
+        .map(function (m) {
+          var conteudo = coberturas(ids, m[0]);
+          var faltam = ids.filter(function (id) { return (extra.ausentes[m[0]] || []).includes(id); });
+          if (faltam.length) conteudo += '<p class="linha dim">Sem classificação para o trecho ' + esc(faltam.join(', ')) + '.</p>';
+          return '<div class="modalidade"><h4>' + m[1] + '</h4>' +
+            (conteudo || '<span class="dim">Sem cobertura identificada no mapa consultado.</span>') + '</div>';
+        }).join('');
+      var vidro = porRua ? '<span class="dim">Informe o número para consultar a área e o GPS junto à frente.</span>' :
+        '<div class="vidro-frente" data-parcela="' + i + '">Consultando área e GPS da frente…</div>';
+      if (!ids.length) {
+        return apresentar('<p>Convencional, orgânicos, verdes e vidro</p>' +
+          (parcela[1] ? 'Sem trecho compatível com a frente.' : 'Sem frente vinculada nesta base.'));
+      }
+      return apresentar(mapas + '<div class="modalidade"><h4>Vidro</h4>' + vidro + '</div>');
+    }).join('');
+  }
+
+  function consultarVidro(rua, numero) {
+    var elementos = Array.from(resultado.querySelectorAll('.vidro-frente'));
+    if (!elementos.length) return;
+    var parcelas = extra.ruas[rua].portas[numero];
+    function renderizar(el, area, carregando) {
+      var gps = parcelas[Number(el.dataset.parcela)][3];
+      var rotas = Array.from(new Set((area ? area.rotas : []).concat(Object.keys(gps)))).sort();
+      var linhas = rotas.map(function (rota) {
+        var fontes = [];
+        if (area && area.rotas.includes(rota)) fontes.push('frente dentro da área mapeada');
+        if (gps[rota]) fontes.push('GPS em ' + gps[rota].length +
+          (gps[rota].length === 1 ? ' dia' : ' dias') + ' a até ' + extra.raio_m + ' m da frente');
+        else if (!extra.vidro[rota]) fontes.push('sem base GPS para este roteiro');
+        return '<p class="linha"><strong>' + esc(rota) + '</strong> · ' + esc(fontes.join(' · ')) + '</p>' +
+          (gps[rota] ? '<p class="linha dim">GPS na etapa declarada de coleta: ' + esc(gps[rota].map(dataLocal).join(', ')) + '</p>' : '') +
+          planejado('vidro', rota);
+      }).join('');
+      if (carregando) linhas += '<p class="linha dim">Consultando áreas de vidro…</p>';
+      else if (!area) linhas += '<p class="linha dim">Não foi possível consultar as áreas de vidro. Recarregue a página para tentar novamente.</p>';
+      else if (!area.temFrente) linhas += '<p class="linha dim">Sem frente cadastrada para consultar a área.</p>';
+      else if (!area.rotas.length) linhas += '<p class="linha dim">Nenhuma amostra da frente dentro das áreas de vidro mapeadas.</p>';
+      if (!Object.keys(gps).length) linhas += '<p class="linha dim">Sem registro de GPS próximo nas rotas e datas consultadas.</p>';
+      el.innerHTML = linhas;
+    }
+    elementos.forEach(function (el) { renderizar(el, null, true); });
+    var tempo;
+    var limite = new Promise(function (_, rejeitar) {
+      tempo = setTimeout(function () { rejeitar(new Error('Tempo esgotado')); }, 15000);
+    });
+    var consulta = Promise.resolve().then(function () {
+      if (typeof mapaBusca === 'undefined' || typeof mapaBusca.areasDaFrente !== 'function') throw new Error('Mapa indisponível');
+      return mapaBusca.areasDaFrente(rua, numero, extra);
+    });
+    Promise.race([consulta, limite]).then(function (areas) {
+      elementos.forEach(function (el) { if (el.isConnected) renderizar(el, areas[Number(el.dataset.parcela)] || null); });
+    }).catch(function () { elementos.forEach(function (el) { if (el.isConnected) renderizar(el, null); }); })
+      .finally(function () { clearTimeout(tempo); });
+  }
+
+  function conferirExtra(d) {
+    function dataValida(data) { return typeof data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data); }
+    if (!d.ausentes || !['organicos', 'verdes'].every(function (m) { return Array.isArray(d.ausentes[m]); })) return false;
+    if (typeof d.gerado_em !== 'string' || !dataValida(d.gerado_em.slice(0, 10)) ||
+        !Array.isArray(d.periodo_seletiva) || d.periodo_seletiva.length !== 2 ||
+        !d.periodo_seletiva.every(dataValida) || !Object.keys(d.vidro).length ||
+        !Object.values(d.vidro).every(function (ds) { return ds.length && ds.every(dataValida); })) return false;
+    if (d.versao !== 1 || (temSeletiva && d.seletiva !== dados.gerado_em) || !d.trechos || !d.ruas ||
+        !Object.keys(d.ruas).length || !d.vidro || !Number.isFinite(d.raio_m)) return false;
+    return Object.values(d.trechos).every(function (t) {
+      return ['convencional', 'organicos', 'verdes'].every(function (m) {
+        return !t[m] || Object.entries(t[m]).every(function (par) {
+          return ['integral', 'parcial'].includes(par[0]) && Array.isArray(par[1]);
+        });
+      });
+    }) && Object.values(d.ruas).every(function (info) {
+      return info.trechos.every(function (id) { return !!d.trechos[id]; }) &&
+        Object.values(info.portas).every(function (parcelas) {
+          return parcelas.length && parcelas.every(function (p) {
+            return p[2].every(function (id) { return info.trechos.includes(id); }) &&
+              Object.entries(p[3]).every(function (par) {
+                return par[1].every(function (dia) { return d.vidro[par[0]].includes(dia); });
+              });
+          });
+        });
+    });
+  }
+
+  function mostrarResultado(ruaKey, numero, parcelaSelecionada) {
+    if (parcelaSelecionada === undefined) parcelaSelecionada = null;
+    var rotas = dados.ruas[ruaKey] || [];
+
+    var titulo = ruaKey;
+    var mensagem = '';
+    var rotasExibidas = rotas;
+    var numeroNoCartao = null;
+    if (numero !== null) {
+      titulo += ' — nº ' + numero;
+      if (rotas.length) {
+        var entradas = (dados.ruas_numero || {})[ruaKey] || [];
+        var porNumero = new Map();
+        entradas.forEach(function (entrada) {
+          var rotasDaPorta = porNumero.get(entrada[0]) || new Set();
+          entrada[1].forEach(function (r) { rotasDaPorta.add(r); });
+          porNumero.set(entrada[0], rotasDaPorta);
+        });
+        var portas = new Set((dados.portas_cadastradas || {})[ruaKey] || []);
+        var portasUnidades = new Set((dados.portas_unidades || {})[ruaKey] || []);
+        var unidadesConfirmadas = new Set((dados.portas_confirmadas_unidades || {})[ruaKey] || []);
+        portasUnidades.forEach(function (n) { portas.add(n); });
+        porNumero.forEach(function (_, n) { portas.add(n); });
+
+        if (portas.has(numero)) {
+          mensagem = portasUnidades.has(numero) && !((dados.portas_cadastradas || {})[ruaKey] || []).includes(numero)
+            ? 'O nº ' + numero + ' consta no cadastro de unidades imobiliárias.'
+            : 'O nº ' + numero + ' consta no cadastro de lotes.';
+          if (unidadesConfirmadas.has(numero) && !mensagem.includes('unidades imobiliárias')) {
+            mensagem += ' Consta também no cadastro de unidades autônomas.';
+          }
+        } else {
+          var faixa = vizinhos(portas, numero);
+          if (faixa.antes !== null && faixa.depois !== null) {
+            mensagem = 'O nº ' + numero + ' fica entre os números cadastrados ' +
+              faixa.antes + ' e ' + faixa.depois + '. O cadastro não contém a porta exata.';
+          } else {
+            mensagem = 'Não encontramos o nº ' + numero + ' no cadastro de lotes consultado.';
+          }
+        }
+
+        var exatas = porNumero.get(numero);
+        if (exatas && exatas.size) {
+          rotasExibidas = Array.from(exatas);
+          numeroNoCartao = numero;
+          if (rotasExibidas.some(function (r) { return !rotas.includes(r); })) {
+            mensagem += ' Há divergência entre a rota da porta e a da rua. O vínculo precisa de revisão.';
+          } else if (dados.referencia_indice_numero === 'testada') {
+            mensagem += exatas.size === 1
+              ? ' O trajeto mapeado da rota abaixo passa junto à frente do lote nesta rua.'
+              : ' Os trajetos mapeados das rotas abaixo passam junto à frente do lote nesta rua.';
+          } else {
+            mensagem += ' O índice de coleta associa esta porta ' +
+              (exatas.size === 1 ? 'à rota abaixo.' : 'às rotas abaixo.');
+          }
+        } else {
+          if (portas.has(numero) && dados.referencia_indice_numero === 'testada') {
+            mensagem += ' O mapa ainda não identifica uma rota junto à frente deste lote.';
+          }
+          var refs = vizinhos(Array.from(porNumero.keys()), numero);
+          var comuns = refs.antes !== null && refs.depois !== null
+            ? Array.from(porNumero.get(refs.antes)).filter(function (r) { return rotas.includes(r) && porNumero.get(refs.depois).has(r); })
+            : [];
+          if (comuns.length) {
+            rotasExibidas = comuns;
+            mensagem += ' Os números ' + refs.antes + ' e ' + refs.depois +
+              (comuns.length === 1 ? ' têm em comum a rota ' : ' têm em comum as rotas ') +
+              comuns.join(', ') + '. A coleta no nº ' + numero + ' ainda precisa de confirmação.';
+          } else {
+            mensagem += ' A coleta nesta porta ainda precisa de confirmação. ' +
+              (rotas.length === 1 ? 'A rota abaixo aparece nesta rua.' : 'As rotas abaixo aparecem nesta rua.');
+          }
+        }
+      }
+    }
+
+    var detalhe = numero !== null && extra && extra.versaoParcelas === 1
+      ? resolverConsulta({rua:ruaKey, numero:numero, codigo:null, parcela:parcelaSelecionada}, dados, extra) : null;
+    var escolha = '';
+    if (detalhe && detalhe.opcoes.length) {
+      if (detalhe.estado === 'parcela') {
+        parcelaSelecionada = detalhe.parcela;
+        rotasExibidas = temSeletiva ? detalhe.rotas : [];
+        numeroNoCartao = numero;
+        mensagem = ((dados.portas_cadastradas || {})[ruaKey] || []).includes(numero) ? 'O nº ' + numero + ' consta no cadastro de lotes. ' : '';
+        if (((dados.portas_confirmadas_unidades || {})[ruaKey] || []).includes(numero)) mensagem += 'Consta também no cadastro de unidades autônomas. ';
+        mensagem += detalhe.avisos.join(' ') + (temSeletiva && detalhe.rotas.length
+          ? ' Trajeto mapeado junto à frente do lote desta parcela. O atendimento precisa de confirmação.'
+          : temSeletiva ? ' Nenhuma rota foi identificada junto à frente desta parcela.' : ' Informações da seletiva indisponíveis.');
+      } else {
+        rotasExibidas = [];
+        mensagem = detalhe.estado === 'escolha' ? 'Escolha a parcela para consultar as rotas.' : detalhe.avisos.join(' ');
+      }
+      if (detalhe.opcoes.length > 1) {
+        escolha = '<label for="escolha-parcela">Selecione o imóvel</label> <select id="escolha-parcela"><option value="">Não sei identificar</option>' +
+          detalhe.opcoes.map(function (o) {
+            var texto = 'Parcela ' + (o.parcela + 1) + ' · código ' + (o.codigos.join(', ') || 'não informado') + ' · trechos ' + (o.trechos.join(', ') || 'indisponíveis');
+            return '<option value="' + o.parcela + '"' + (o.parcela === parcelaSelecionada ? ' selected' : '') + '>' + esc(texto) + '</option>';
+          }).join('') + '</select>';
+      }
+    } else if (numero !== null && detalhe && detalhe.estado === 'estimativa') {
+      rotasExibidas = detalhe.rotas;
+      mensagem = 'Os números ' + detalhe.referencias.join(' e ') + ' têm rotas em comum no mesmo logradouro. A coleta nesta porta precisa de confirmação.';
+    } else if (numero !== null) {
+      rotasExibidas = [];
+      mensagem = 'Não há evidência individual confiável para esta porta. As rotas da rua são apenas referência.';
+    }
+    if (typeof mapaBusca !== 'undefined') mapaBusca.fechar();
+    resultado.innerHTML = '<h2>' + esc(titulo) + '</h2>' + escolha + '<h3>Seletiva · recicláveis secos</h3>' +
+      (!temSeletiva ? '<div class="res">Seletiva indisponível no momento.</div>' :
+        (!rotas.length && !rotasExibidas.length ? '<div class="res">Sem rota de seletiva vinculada a esta rua.</div>' : '')) +
+      (mensagem ? '<div class="res">' + esc(mensagem) + '</div>' : '') +
+      rotasExibidas.map(function (r) { return cartao(r, numeroNoCartao); }).join('');
+    var outras = rotas.filter(function (r) { return rotasExibidas.indexOf(r) < 0; });
+    if (outras.length) {
+      resultado.innerHTML += '<p class="aviso">Referência geral da rua, sem confirmação para esta parcela · ' + esc(outras.join(', ')) + '.</p>';
+    }
+    resultado.innerHTML += '<h3>Outras modalidades</h3>' + outrasModalidades(ruaKey, numero, parcelaSelecionada);
+    if (numero !== null) {
+      resultado.innerHTML += '<p class="aviso"><a href="revisao-pontos.html?endereco=' +
+        encodeURIComponent(ruaKey + ', ' + numero + (detalhe && detalhe.estado === 'parcela' && detalhe.opcoes[detalhe.parcela].codigos.length ? ' · código ' + detalhe.opcoes[detalhe.parcela].codigos.join(', ') : '')) + '">Registrar local de apresentação para este endereço</a></p>';
+    }
+    if (numero !== null && extra) consultarVidro(ruaKey, numero);
+    var seletor = document.getElementById('escolha-parcela');
+    if (seletor) seletor.onchange = function () { mostrarResultado(ruaKey, numero, this.value === '' ? null : Number(this.value)); };
+    if (typeof mapaBusca !== 'undefined') mapaBusca.preparar(ruaKey, numero, extra, {parcela:parcelaSelecionada, aoSelecionar:function (i) { mostrarResultado(ruaKey, numero, i); var novo = resultado.querySelector('.espacial'); if (novo) novo.open = true; }});
+    status('');
+  }
+
+  input.addEventListener('input', function () {
+    if (typeof mapaBusca !== 'undefined') mapaBusca.fechar();
+    mostrarSugestoes(input.value);
+    resultado.innerHTML = '';
+  });
+
+  lista.addEventListener('click', function (ev) {
+    var r = ev.target.closest('button[data-roteiro]');
+    if (r) {
+      lista.innerHTML = '';
+      mostrarRoteiro(r.getAttribute('data-roteiro'), r.getAttribute('data-modalidade'));
+      return;
+    }
+    var b = ev.target.closest('button[data-rua]');
+    if (!b) return;
+    var rua = b.getAttribute('data-rua');
+    input.value = rua + (atualNumero === null ? '' : ' ' + atualNumero);
+    lista.innerHTML = '';
+    mostrarResultado(rua, atualNumero);
+  });
+
+  input.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Enter' || !buscar) return;
+    var consulta = buscar(input.value);
+    if (consulta.selecionada) {
+      mostrarResultado(consulta.selecionada, consulta.numero);
+      lista.innerHTML = '';
+    } else if (planos) {
+      var cs = buscarCodigo(planos, input.value);
+      if (cs.length === 1) { lista.innerHTML = ''; mostrarRoteiro(cs[0].codigo, cs[0].modalidade); }
+    }
+  });
+
+  // Ruas listadas no resultado de um roteiro.
+  resultado.addEventListener('click', function (ev) {
+    var b = ev.target.closest('ul button[data-rua]');
+    if (!b) return;
+    var rua = b.getAttribute('data-rua');
+    input.value = rua;
+    mostrarResultado(rua, null);
+  });
+
+  function carregar(url) {
+    return fetch(url, { cache: 'no-store', signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  function seletivaValida(d) {
+    if (!d || !d.ruas || !d.roteiros || !d.ruas_numero || !d.gerado_em) return false;
+    function rotasValidas(rs) {
+      return Array.isArray(rs) && rs.every(function (r) { return Array.isArray(d.roteiros[r]?.dias); });
+    }
+    return Object.keys(d.ruas).length && Object.values(d.ruas).every(rotasValidas) &&
+      Object.values(d.ruas_numero).every(function (entradas) {
+        return Array.isArray(entradas) && entradas.every(function (par) {
+          return Array.isArray(par) && Number.isInteger(par[0]) && rotasValidas(par[1]);
+        });
+      });
+  }
+
+  Promise.all(['busca-coleta.json', 'busca-modalidades.json', 'busca-roteiros.json'].map(function (url) {
+    return carregar(url).catch(function () { return null; });
+  })).then(function (arquivos) {
+    temSeletiva = seletivaValida(arquivos[0]);
+    dados = temSeletiva ? arquivos[0] : { ruas: {} };
+    try {
+      if (arquivos[1] && conferirExtra(arquivos[1])) extra = arquivos[1];
+    } catch (_) { extra = null; }
+    planos = arquivos[2] && arquivos[2].versao === 1 && arquivos[2].roteiros ? arquivos[2] : null;
+    if (!temSeletiva && !extra) throw new Error('nenhum índice disponível');
+    var ruas = new Set(Object.keys(dados.ruas).concat(extra ? Object.keys(extra.ruas) : []));
+    buscar = criarBuscaEndereco(ruas, dados.todas_ruas);
+    document.getElementById('meta').textContent = ruas.size.toLocaleString('pt-BR') + ' ruas · ' +
+      (temSeletiva ? 'Seletiva' : 'Seletiva indisponível') +
+      (extra ? ' · Convencional, orgânicos, verdes e vidro' : ' · outras modalidades indisponíveis');
+    if (extra) {
+      var periodos = Object.keys(extra.vidro).map(function (r) {
+        var dias = extra.vidro[r];
+        return r + ' de ' + dataLocal(dias[0]) + ' a ' + dataLocal(dias[dias.length - 1]) +
+          ' (' + dias.length + ' dias)';
+      });
+      document.getElementById('fontes').textContent =
+        'GPS de despacho da seletiva de ' + extra.periodo_seletiva.map(dataLocal).join(' a ') +
+        '. Convencional · polígonos de 12/11/2026. Orgânicos e verdes · reanálise de novembro de 2026, com SAT01 revisado (Arrumado 2). ' +
+        'A cobertura integral ou parcial indica a parte do trecho dentro do polígono. Vidro · GPS na etapa declarada de coleta, ' +
+        periodos.join(', ') + '. Índice gerado em ' + dataLocal(extra.gerado_em.slice(0, 10)) + '.';
+    }
+    status('Pronto. Digite sua rua (e o número da porta, se quiser).');
+    if (input.value) mostrarSugestoes(input.value);
+  }).catch(function (e) {
+    dados = null;
+    statusEl.textContent = 'Não foi possível carregar a busca. Tente novamente.';
+    statusEl.className = 'status erro';
+    document.getElementById('meta').textContent = 'índice indisponível';
+  });
+})();
+</script>
+</body>
+</html>

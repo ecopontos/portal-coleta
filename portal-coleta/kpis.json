@@ -1,0 +1,99 @@
+{
+ "gerado_em": "2026-12-16T18:11:01-03:00",
+ "regra": "cada KPI nomeia sua fonte; divergência do publicado = exit 1 e nada é escrito",
+ "kpis": {
+  "tonelagem": {
+   "valor": "48.021,7 t",
+   "fonte": "dados/docs/painel-coleta-floripa.md"
+  },
+  "produtividade": {
+   "valor": "2,41 t/h",
+   "fonte": "dados/docs/painel-coleta-floripa.md"
+  },
+  "razao": {
+   "valor": "0,79",
+   "fonte": "dados/docs/painel-coleta-floripa.md"
+  },
+  "aderencia": {
+   "valor": "92%",
+   "fonte": "dados/docs/painel-coleta-floripa.md"
+  },
+  "cobertura_tel": {
+   "valor": "96,6%",
+   "fonte": "dados/docs/painel-coleta-floripa.md"
+  },
+  "pesagem": {
+   "valor": "99,99%",
+   "fonte": "dados/docs/painel-coleta-floripa.md"
+  },
+  "desvio": {
+   "valor": "13,19%",
+   "fonte": "dados/docs/memoria-de-calculo.md"
+  },
+  "mescla_pares": {
+   "valor": "16.138",
+   "fonte": "Malha/mescla/resumo.json"
+  },
+  "mescla_trechos": {
+   "valor": "14.575",
+   "legenda": "Trechos com ≥1 par (de 15.636)",
+   "fonte": "Malha/mescla/resumo.json"
+  },
+  "mescla_cobertura": {
+   "valor": "0,976",
+   "fonte": "Malha/mescla/resumo.json"
+  },
+  "mescla_ambiguos": {
+   "valor": "670",
+   "fonte": "Malha/mescla/resumo.json"
+  },
+  "match_pct": {
+   "valor": "98,3%",
+   "legenda": "Pings com candidato na malha (136.906 de 139.329)",
+   "fonte": "Seletiva/map_matching/resumo_por_roteiro.csv"
+  },
+  "match_km": {
+   "valor": "8.647,6 km",
+   "fonte": "Seletiva/map_matching/relatorio.md"
+  },
+  "match_km_amb": {
+   "valor": "2.501,7 km",
+   "fonte": "Seletiva/map_matching/relatorio.md"
+  },
+  "confronto_pings": {
+   "valor": "835.480",
+   "legenda": "Pings em movimento nas 47 áreas (jul–ago/2026)",
+   "fonte": "Seletiva/confronto_gps_xlsx_resumo.csv"
+  },
+  "confronto_km": {
+   "valor": "48.985,1 km",
+   "legenda": "Km percorridos pela frota nas áreas",
+   "fonte": "Seletiva/confronto_gps_xlsx_resumo.csv"
+  },
+  "confronto_sem_ping": {
+   "valor": "4",
+   "legenda": "Rotas sem ping em movimento — RL02, RL03, RL05, RL06",
+   "fonte": "Seletiva/confronto_gps_xlsx_resumo.csv"
+  },
+  "confronto_despacho": {
+   "valor": "139.329",
+   "legenda": "Pings de movimento dentro de célula de despacho — a base exata do map matching",
+   "fonte": "Seletiva/confronto_gps_xlsx_resumo.csv"
+  },
+  "p3_lacuna": {
+   "valor": "3,2%",
+   "legenda": "Da demanda em 3 bairros sem coleta identificada (4.635 testadas)",
+   "fonte": "dados/docs/relatorio-P3-cobertura-territorial-medido.md"
+  },
+  "f4_eficiencia": {
+   "valor": "16,91%",
+   "legenda": "Eficiência de valorização (desvio ÷ potencial de 78%)",
+   "fonte": "dados/docs/relatorio-F-gravimetria-medido.md"
+  },
+  "g_teto": {
+   "valor": "R$ 56–77 mi/ano",
+   "legenda": "Teto anual: economia de aterro + receita de recicláveis",
+   "fonte": "dados/docs/relatorio-G-impacto-financeiro-medido.md"
+  }
+ }
+}
