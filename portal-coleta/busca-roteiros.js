@@ -31,7 +31,12 @@ function buscarCodigo(planos, consulta) {
 function ruasDoRoteiro(extra, seletiva, modalidade, codigo) {
   if (modalidade === 'seletiva') {
     const ruas = (seletiva && seletiva.ruas) || {};
-    return Object.keys(ruas).filter(r => (ruas[r] || []).includes(codigo)).sort();
+    const doGps = Object.keys(ruas).filter(r => (ruas[r] || []).includes(codigo));
+    if (!extra || !extra.trechos) return doGps.sort();
+    const ids = new Set(Object.keys(extra.trechos).filter(id =>
+      Object.values(extra.trechos[id].seletiva || {}).some(rs => rs.includes(codigo))).map(Number));
+    const daArea = Object.keys(extra.ruas || {}).filter(r => (extra.ruas[r].trechos || []).some(t => ids.has(Number(t))));
+    return Array.from(new Set(doGps.concat(daArea))).sort();
   }
   if (!['convencional', 'organicos', 'verdes'].includes(modalidade) || !extra || !extra.trechos) return [];
   const trechos = new Set(Object.keys(extra.trechos).filter(id =>

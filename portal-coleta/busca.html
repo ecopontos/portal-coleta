@@ -229,6 +229,12 @@
   }
 
   // Usa referências do mesmo lado da numeração (pares ou ímpares).
+  function temAreaSeletiva(ids) {
+    return (ids || []).some(function (id) {
+      var s = extra && extra.trechos && extra.trechos[id] && extra.trechos[id].seletiva;
+      return !!s && ((s.integral || []).length > 0 || (s.parcial || []).length > 0);
+    });
+  }
   function vizinhos(numeros, numero) {
     var antes = null, depois = null;
     numeros.forEach(function (n) {
@@ -288,7 +294,7 @@
   }
 
   function outrasModalidades(rua, numero, parcelaSelecionada, lugar) {
-    if (!extra) return '<p class="aviso">As outras modalidades estão indisponíveis.</p>';
+    if (!extra) return '<p class="aviso">As áreas dos roteiros estão indisponíveis.</p>';
     var info = extra.ruas[rua];
     var parcelas = info && info.portas[numero];
     var porRua = numero === null;
@@ -535,7 +541,9 @@
         if (((dados.portas_confirmadas_unidades || {})[ruaKey] || []).includes(numero)) mensagem += 'Consta também no cadastro de unidades autônomas. ';
         mensagem += detalhe.avisos.join(' ') + (temSeletiva && detalhe.rotas.length
           ? ' Trajeto mapeado junto à frente do lote desta parcela. O atendimento precisa de confirmação.'
-          : temSeletiva ? ' Nenhuma rota do caminhão foi identificada junto à frente desta parcela; veja abaixo a área planejada da seletiva.' : ' Informações da seletiva indisponíveis.');
+          : temSeletiva ? (temAreaSeletiva(((((extra.ruas[ruaKey] || {}).portas || {})[numero] || [])[detalhe.parcela] || [])[2])
+            ? ' Nenhuma rota do caminhão foi identificada junto à frente desta parcela; veja abaixo a área planejada da seletiva.'
+            : ' Nenhuma rota do caminhão nem área planejada da seletiva foi identificada para esta parcela.') : ' Informações da seletiva indisponíveis.');
       } else {
         rotasExibidas = [];
         mensagem = detalhe.estado === 'escolha' ? 'Escolha a parcela para consultar as rotas.' : detalhe.avisos.join(' ');
@@ -559,7 +567,7 @@
     resultado.innerHTML = '<h2>' + esc(titulo) + '</h2>' + (avisoPorta ? '<p class="aviso">' + esc(avisoPorta) + '</p>' : '') +
       escolha + '<h3>Seletiva · recicláveis secos</h3>' +
       (!temSeletiva ? '<div class="res">Seletiva indisponível no momento.</div>' :
-        (!rotas.length && !rotasExibidas.length ? '<div class="res">Sem rota de seletiva vinculada a esta rua.</div>' : '')) +
+        (!rotas.length && !rotasExibidas.length ? '<div class="res">Sem rota do caminhão da seletiva vinculada a esta rua.</div>' : '')) +
       (mensagem ? '<div class="res">' + esc(mensagem) + '</div>' : '') +
       rotasExibidas.map(function (r) { return cartao(r, numeroNoCartao); }).join('');
     var outras = rotas.filter(function (r) { return rotasExibidas.indexOf(r) < 0; });
@@ -696,7 +704,7 @@
     }});
     document.getElementById('meta').textContent = ruas.size.toLocaleString('pt-BR') + ' ruas · ' +
       (temSeletiva ? 'Seletiva' : 'Seletiva indisponível') +
-      (extra ? ' · Seletiva, convencional, orgânicos, verdes e vidro' : ' · outras modalidades indisponíveis');
+      (extra ? ' · Seletiva, convencional, orgânicos, verdes e vidro' : ' · áreas dos roteiros indisponíveis');
     if (extra) {
       var periodos = Object.keys(extra.vidro).map(function (r) {
         var dias = extra.vidro[r];
@@ -705,7 +713,7 @@
       });
       document.getElementById('fontes').textContent =
         'GPS de despacho da seletiva de ' + extra.periodo_seletiva.map(dataLocal).join(' a ') +
-        '. Convencional · polígonos de 12/11/2026. Orgânicos, verdes e vidro · reanálise de novembro de 2026, com SAT01 revisado (Arrumado 2). ' +
+        '. Convencional · polígonos de 12/11/2026. Seletiva (área), orgânicos, verdes e vidro · reanálise de novembro de 2026, com SAT01 revisado (Arrumado 2). ' +
         'A cobertura integral ou parcial indica a parte do trecho dentro do polígono; integral inclui os trechos que os roteiros da modalidade, somados, cobrem em 90% ou mais; nos parciais, os metros indicam quanto do trecho fica dentro do polígono do roteiro. GPS de vidro na etapa declarada de coleta, ' +
         periodos.join(', ') + '. Índice gerado em ' + dataLocal(extra.gerado_em.slice(0, 10)) + '.';
     }
