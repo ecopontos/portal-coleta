@@ -104,6 +104,16 @@ function criarBuscaEndereco(ruas, todasRuas = [], opcoes = {}) {
     return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
   }
 
+  function tipoDe(nome) {
+    return comTipo(nome) ? nome.slice(0, nome.indexOf(' ')) : null;
+  }
+
+  // Ciclo 8: tipo diferente do digitado (+0,5) e palavras do nome que sobraram (+0,1 cada, até 0,4).
+  // Somados ficam abaixo de uma letra errada (1): só reordenam nomes com o mesmo número de erros.
+  const CUSTO_TIPO = 0.5;
+  const CUSTO_SOBRA = 0.1;
+  const MAX_SOBRAS = 4;
+
   // Cada palavra da consulta casa com uma palavra distinta do nome, em qualquer ordem.
   function custoTolerante(item, q) {
     const livres = item.tokens.slice();
@@ -124,7 +134,9 @@ function criarBuscaEndereco(ruas, todasRuas = [], opcoes = {}) {
       livres.splice(melhor, 1);
       custo += melhorCusto;
     }
-    return 10 + custo;
+    const tipoConsulta = q.comTipo ? tipoDe(q.termo) : null;
+    const tipo = tipoConsulta && tipoDe(item.nome) !== tipoConsulta ? CUSTO_TIPO : 0;
+    return 10 + custo + tipo + CUSTO_SOBRA * Math.min(livres.length, MAX_SOBRAS);
   }
 
   function coletar(prioridade, q) {
