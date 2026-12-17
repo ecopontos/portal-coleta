@@ -262,19 +262,35 @@
 
   function dataLocal(d) { return d.split('-').reverse().join('/'); }
 
-  function gpsColetaLinha(modalidade, coleta) {
+  function gpsColetaLinha(modalidade, coleta, ids) {
     var gc = extra.gps_coleta;
-    var rotasMod = Object.keys(gc.rotas).filter(function (r) {
-      return gc.rotas[r] === modalidade && !(extra.vidro && extra.vidro[r]);
+    var area = [];
+    ids.forEach(function (id) {
+      var classes = extra.trechos[id][modalidade] || {};
+      ['integral', 'parcial'].forEach(function (c) {
+        (classes[c] || []).forEach(function (r) {
+          if (area.indexOf(r) < 0 && !(extra.vidro && extra.vidro[r])) area.push(r);
+        });
+      });
     });
-    if (!rotasMod.length) return '';
-    var achadas = rotasMod.filter(function (r) { return !!coleta[r]; }).sort();
-    if (achadas.length) {
-      return '<p class="linha">GPS de coleta junto à frente: ' + esc(achadas.map(function (r) {
+    function comGps(r) { return !!coleta[r] && gc.rotas[r] === modalidade; }
+    function itens(lista) {
+      return esc(lista.sort().map(function (r) {
         return r + ' em ' + coleta[r][0] + (coleta[r][0] === 1 ? ' data' : ' datas') + ' (última em ' + dataLocal(coleta[r][1]) + ')';
-      }).join('; ')) + '</p>';
+      }).join('; '));
     }
-    return '<p class="linha dim">Sem GPS de coleta junto à frente entre ' + dataLocal(gc.periodo[0]) + ' e ' + dataLocal(gc.periodo[1]) + '.</p>';
+    var saida = '';
+    var achadas = area.filter(comGps);
+    if (achadas.length) {
+      saida += '<p class="linha">GPS de coleta junto à frente: ' + itens(achadas) + '</p>';
+    } else if (area.some(function (r) { return gc.rotas[r] === modalidade; })) {
+      saida += '<p class="linha dim">Sem GPS de coleta junto à frente entre ' + dataLocal(gc.periodo[0]) + ' e ' + dataLocal(gc.periodo[1]) + '.</p>';
+    }
+    var outras = Object.keys(coleta).filter(function (r) {
+      return area.indexOf(r) < 0 && comGps(r) && !(extra.vidro && extra.vidro[r]);
+    });
+    if (outras.length) saida += '<p class="linha dim">Outros roteiros com GPS junto à frente: ' + itens(outras) + '</p>';
+    return saida;
   }
 
   function metrosTexto(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' m'; }
@@ -355,7 +371,7 @@
           if (faltam.length) conteudo += '<p class="linha dim">Sem classificação para o trecho ' + esc(faltam.join(', ')) + '.</p>';
           return '<div class="modalidade"><h4>' + m[1] + '</h4>' +
             (conteudo || '<span class="dim">Sem cobertura identificada no mapa consultado.</span>') +
-            (!porRua && extra.gps_coleta ? gpsColetaLinha(m[0], coletaGps) : '') +
+            (!porRua && extra.gps_coleta ? gpsColetaLinha(m[0], coletaGps, ids) : '') +
             (m[0] === 'vidro' ? frente : '') + '</div>';
         }).join('');
       if (!ids.length) {
