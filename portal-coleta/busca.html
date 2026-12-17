@@ -302,7 +302,7 @@
       parcelaSelecionada = null;
     }
     if (!info || (!porRua && !parcelas)) {
-      return '<h3>Convencional, orgânicos, verdes e vidro</h3><div class="res">' +
+      return '<h3>Seletiva, convencional, orgânicos, verdes e vidro</h3><div class="res">' +
         (porRua ? 'Sem trecho cadastral vinculado à rua.' : 'Sem vínculo cadastral para esta porta. Pesquise sem o número para consultar a rua.') +
         '</div>';
     }
@@ -325,7 +325,7 @@
         return '<details class="res"><summary>' + esc(origem) + '</summary>' + conteudo + '</details>';
       }
       var frente = porRua ? '' : '<div class="vidro-frente" data-parcela="' + i + '">Consultando área e GPS da frente…</div>';
-      var mapas = [['convencional', 'Convencional'], ['organicos', 'Orgânicos'], ['verdes', 'Verdes'], ['vidro', 'Vidro']]
+      var mapas = [['seletiva', 'Seletiva (área do roteiro)'], ['convencional', 'Convencional'], ['organicos', 'Orgânicos'], ['verdes', 'Verdes'], ['vidro', 'Vidro']]
         .map(function (m) {
           var conteudo = coberturas(ids, m[0]);
           var faltam = ids.filter(function (id) { return (extra.ausentes[m[0]] || []).includes(id); });
@@ -335,7 +335,7 @@
             (m[0] === 'vidro' ? frente : '') + '</div>';
         }).join('');
       if (!ids.length) {
-        return apresentar('<p>Convencional, orgânicos, verdes e vidro</p>' +
+        return apresentar('<p>Seletiva, convencional, orgânicos, verdes e vidro</p>' +
           (parcela[1] ? 'Sem trecho compatível com a frente.' : 'Sem frente vinculada nesta base.'));
       }
       return apresentar(mapas);
@@ -390,7 +390,7 @@
       return Object.keys(t.metros).length > 1 && Number.isInteger(total) && total > 0 && Object.keys(t.metros).every(function (m) {
         if (m === 'comprimento') return true;
         var rotas = t.metros[m];
-        return ['convencional', 'organicos', 'verdes', 'vidro'].includes(m) && rotas && typeof rotas === 'object' &&
+        return ['convencional', 'organicos', 'verdes', 'vidro', 'seletiva'].includes(m) && rotas && typeof rotas === 'object' &&
           !Array.isArray(rotas) && Object.keys(rotas).length > 0 &&
           Object.entries(rotas).every(function (par) {
             return ((t[m] || {}).parcial || []).includes(par[0]) && Number.isInteger(par[1]) && par[1] > 0 && par[1] < 0.9 * total;
@@ -405,7 +405,7 @@
     if ((d.versao !== 1 && d.versao !== 2) || (temSeletiva && d.seletiva !== dados.gerado_em) || !d.trechos || !d.ruas ||
         !Object.keys(d.ruas).length || !d.vidro || !Number.isFinite(d.raio_m)) return false;
     return Object.values(d.trechos).every(function (t) {
-      return metrosValidos(t) && ['convencional', 'organicos', 'verdes', 'vidro'].every(function (m) {
+      return metrosValidos(t) && ['convencional', 'organicos', 'verdes', 'vidro', 'seletiva'].every(function (m) {
         return !t[m] || Object.entries(t[m]).every(function (par) {
           return ['integral', 'parcial'].includes(par[0]) && Array.isArray(par[1]);
         });
@@ -535,7 +535,7 @@
         if (((dados.portas_confirmadas_unidades || {})[ruaKey] || []).includes(numero)) mensagem += 'Consta também no cadastro de unidades autônomas. ';
         mensagem += detalhe.avisos.join(' ') + (temSeletiva && detalhe.rotas.length
           ? ' Trajeto mapeado junto à frente do lote desta parcela. O atendimento precisa de confirmação.'
-          : temSeletiva ? ' Nenhuma rota foi identificada junto à frente desta parcela.' : ' Informações da seletiva indisponíveis.');
+          : temSeletiva ? ' Nenhuma rota do caminhão foi identificada junto à frente desta parcela; veja abaixo a área planejada da seletiva.' : ' Informações da seletiva indisponíveis.');
       } else {
         rotasExibidas = [];
         mensagem = detalhe.estado === 'escolha' ? 'Escolha a parcela para consultar as rotas.' : detalhe.avisos.join(' ');
@@ -568,7 +568,7 @@
         ? 'Referência da rua pelo nome, que existe em mais de um bairro; sem confirmação para este local · '
         : 'Referência geral da rua, sem confirmação para esta parcela · ') + esc(outras.join(', ')) + '.</p>';
     }
-    resultado.innerHTML += '<h3>Outras modalidades</h3>' + outrasModalidades(ruaKey, numero, parcelaSelecionada, lugar);
+    resultado.innerHTML += '<h3>Áreas dos roteiros</h3>' + outrasModalidades(ruaKey, numero, parcelaSelecionada, lugar);
     if (numero !== null) {
       resultado.innerHTML += '<p class="aviso"><a href="revisao-pontos.html?endereco=' +
         encodeURIComponent(ruaKey + ', ' + numeroPedido + (lugar ? ', ' + lugar.bairro : '') + (detalhe && detalhe.estado === 'parcela' && detalhe.opcoes[detalhe.parcela].codigos.length ? ' · código ' + detalhe.opcoes[detalhe.parcela].codigos.join(', ') : '')) + '">Registrar local de apresentação para este endereço</a></p>';
@@ -696,7 +696,7 @@
     }});
     document.getElementById('meta').textContent = ruas.size.toLocaleString('pt-BR') + ' ruas · ' +
       (temSeletiva ? 'Seletiva' : 'Seletiva indisponível') +
-      (extra ? ' · Convencional, orgânicos, verdes e vidro' : ' · outras modalidades indisponíveis');
+      (extra ? ' · Seletiva, convencional, orgânicos, verdes e vidro' : ' · outras modalidades indisponíveis');
     if (extra) {
       var periodos = Object.keys(extra.vidro).map(function (r) {
         var dias = extra.vidro[r];
