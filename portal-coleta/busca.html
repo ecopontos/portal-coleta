@@ -256,6 +256,14 @@
 
   function dataLocal(d) { return d.split('-').reverse().join('/'); }
 
+  function metrosTexto(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' m'; }
+
+  function medida(id, modalidade, rota) {
+    var m = extra.trechos[id].metros;
+    var v = m && m[modalidade] && m[modalidade][rota];
+    return v ? ' (' + metrosTexto(v) + ' de ' + metrosTexto(m.comprimento) + ')' : '';
+  }
+
   function coberturas(ids, modalidade) {
     var porRota = new Map();
     ids.forEach(function (id) {
@@ -271,7 +279,7 @@
       var grupos = par[1];
       var linhas = ['integral', 'parcial'].filter(function (c) { return grupos[c].length; })
         .map(function (c) {
-          var ts = grupos[c];
+          var ts = grupos[c].map(function (id) { return id + (c === 'parcial' ? medida(id, modalidade, par[0]) : ''); });
           return c + (ts.length === 1 ? ' no trecho ' : ' nos trechos ') + ts.join(', ');
         });
       return '<p class="linha"><strong>' + esc(par[0]) + '</strong> · ' + esc(linhas.join(' · ')) + '</p>' +
@@ -375,6 +383,16 @@
 
   function conferirExtra(d) {
     function dataValida(data) { return typeof data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data); }
+    function metrosValidos(t) {
+      if (t.metros === undefined) return true;
+      var total = t.metros && t.metros.comprimento;
+      return Number.isInteger(total) && total > 0 && Object.keys(t.metros).every(function (m) {
+        return m === 'comprimento' || (['convencional', 'organicos', 'verdes', 'vidro'].includes(m) &&
+          Object.entries(t.metros[m]).every(function (par) {
+            return ((t[m] || {}).parcial || []).includes(par[0]) && Number.isInteger(par[1]) && par[1] > 0 && par[1] <= total;
+          }));
+      });
+    }
     if (!d.ausentes || !['organicos', 'verdes'].every(function (m) { return Array.isArray(d.ausentes[m]); })) return false;
     if (typeof d.gerado_em !== 'string' || !dataValida(d.gerado_em.slice(0, 10)) ||
         !Array.isArray(d.periodo_seletiva) || d.periodo_seletiva.length !== 2 ||
@@ -383,7 +401,7 @@
     if ((d.versao !== 1 && d.versao !== 2) || (temSeletiva && d.seletiva !== dados.gerado_em) || !d.trechos || !d.ruas ||
         !Object.keys(d.ruas).length || !d.vidro || !Number.isFinite(d.raio_m)) return false;
     return Object.values(d.trechos).every(function (t) {
-      return ['convencional', 'organicos', 'verdes', 'vidro'].every(function (m) {
+      return metrosValidos(t) && ['convencional', 'organicos', 'verdes', 'vidro'].every(function (m) {
         return !t[m] || Object.entries(t[m]).every(function (par) {
           return ['integral', 'parcial'].includes(par[0]) && Array.isArray(par[1]);
         });
@@ -684,7 +702,7 @@
       document.getElementById('fontes').textContent =
         'GPS de despacho da seletiva de ' + extra.periodo_seletiva.map(dataLocal).join(' a ') +
         '. Convencional · polígonos de 12/11/2026. Orgânicos, verdes e vidro · reanálise de novembro de 2026, com SAT01 revisado (Arrumado 2). ' +
-        'A cobertura integral ou parcial indica a parte do trecho dentro do polígono; integral inclui os trechos que os roteiros da modalidade, somados, cobrem em 90% ou mais. GPS de vidro na etapa declarada de coleta, ' +
+        'A cobertura integral ou parcial indica a parte do trecho dentro do polígono; integral inclui os trechos que os roteiros da modalidade, somados, cobrem em 90% ou mais; nos parciais, os metros indicam quanto do trecho fica dentro do polígono do roteiro. GPS de vidro na etapa declarada de coleta, ' +
         periodos.join(', ') + '. Índice gerado em ' + dataLocal(extra.gerado_em.slice(0, 10)) + '.';
     }
     status('Pronto. Digite sua rua (e o número da porta, se quiser).');
