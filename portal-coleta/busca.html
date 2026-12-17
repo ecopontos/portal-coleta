@@ -285,6 +285,14 @@
     var parcelas = info && info.portas[numero];
     var porRua = numero === null;
     var aviso = 'A cobertura indica quanto do trecho fica dentro da área mapeada; integral inclui os trechos que os roteiros da modalidade, somados, cobrem em 90% ou mais. O local de apresentação dos resíduos e o atendimento na porta ainda precisam de confirmação.';
+    // Ciclo 11: número sem trecho ligado (porta nova, lote com frente em outra rua) mostra a rua inteira.
+    var semTrecho = !porRua && !!info && info.trechos.length > 0 &&
+      (!parcelas || parcelas.every(function (p) { return !p[2].length; }));
+    if (semTrecho) {
+      aviso = 'O nº ' + numero + ' não está ligado a um trecho no cadastro; a cobertura abaixo é a da rua inteira. ' + aviso;
+      porRua = true;
+      parcelaSelecionada = null;
+    }
     if (!info || (!porRua && !parcelas)) {
       return '<h3>Convencional, orgânicos, verdes e vidro</h3><div class="res">' +
         (porRua ? 'Sem trecho cadastral vinculado à rua.' : 'Sem vínculo cadastral para esta porta. Pesquise sem o número para consultar a rua.') +
@@ -308,21 +316,21 @@
         if (contadas <= 3) return '<div class="res"><p class="linha dim">' + esc(origem) + '</p>' + conteudo + '</div>';
         return '<details class="res"><summary>' + esc(origem) + '</summary>' + conteudo + '</details>';
       }
-      var mapas = [['convencional', 'Convencional'], ['organicos', 'Orgânicos'], ['verdes', 'Verdes']]
+      var frente = porRua ? '' : '<div class="vidro-frente" data-parcela="' + i + '">Consultando área e GPS da frente…</div>';
+      var mapas = [['convencional', 'Convencional'], ['organicos', 'Orgânicos'], ['verdes', 'Verdes'], ['vidro', 'Vidro']]
         .map(function (m) {
           var conteudo = coberturas(ids, m[0]);
           var faltam = ids.filter(function (id) { return (extra.ausentes[m[0]] || []).includes(id); });
           if (faltam.length) conteudo += '<p class="linha dim">Sem classificação para o trecho ' + esc(faltam.join(', ')) + '.</p>';
           return '<div class="modalidade"><h4>' + m[1] + '</h4>' +
-            (conteudo || '<span class="dim">Sem cobertura identificada no mapa consultado.</span>') + '</div>';
+            (conteudo || '<span class="dim">Sem cobertura identificada no mapa consultado.</span>') +
+            (m[0] === 'vidro' ? frente : '') + '</div>';
         }).join('');
-      var vidro = porRua ? '<span class="dim">Informe o número para consultar a área e o GPS junto à frente.</span>' :
-        '<div class="vidro-frente" data-parcela="' + i + '">Consultando área e GPS da frente…</div>';
       if (!ids.length) {
         return apresentar('<p>Convencional, orgânicos, verdes e vidro</p>' +
           (parcela[1] ? 'Sem trecho compatível com a frente.' : 'Sem frente vinculada nesta base.'));
       }
-      return apresentar(mapas + '<div class="modalidade"><h4>Vidro</h4>' + vidro + '</div>');
+      return apresentar(mapas);
     }).join('');
   }
 
@@ -375,7 +383,7 @@
     if ((d.versao !== 1 && d.versao !== 2) || (temSeletiva && d.seletiva !== dados.gerado_em) || !d.trechos || !d.ruas ||
         !Object.keys(d.ruas).length || !d.vidro || !Number.isFinite(d.raio_m)) return false;
     return Object.values(d.trechos).every(function (t) {
-      return ['convencional', 'organicos', 'verdes'].every(function (m) {
+      return ['convencional', 'organicos', 'verdes', 'vidro'].every(function (m) {
         return !t[m] || Object.entries(t[m]).every(function (par) {
           return ['integral', 'parcial'].includes(par[0]) && Array.isArray(par[1]);
         });
@@ -675,8 +683,8 @@
       });
       document.getElementById('fontes').textContent =
         'GPS de despacho da seletiva de ' + extra.periodo_seletiva.map(dataLocal).join(' a ') +
-        '. Convencional · polígonos de 12/11/2026. Orgânicos e verdes · reanálise de novembro de 2026, com SAT01 revisado (Arrumado 2). ' +
-        'A cobertura integral ou parcial indica a parte do trecho dentro do polígono; integral inclui os trechos que os roteiros da modalidade, somados, cobrem em 90% ou mais. Vidro · GPS na etapa declarada de coleta, ' +
+        '. Convencional · polígonos de 12/11/2026. Orgânicos, verdes e vidro · reanálise de novembro de 2026, com SAT01 revisado (Arrumado 2). ' +
+        'A cobertura integral ou parcial indica a parte do trecho dentro do polígono; integral inclui os trechos que os roteiros da modalidade, somados, cobrem em 90% ou mais. GPS de vidro na etapa declarada de coleta, ' +
         periodos.join(', ') + '. Índice gerado em ' + dataLocal(extra.gerado_em.slice(0, 10)) + '.';
     }
     status('Pronto. Digite sua rua (e o número da porta, se quiser).');

@@ -8,6 +8,11 @@
     return !trechos || parcelas.some(p => Locais.noLocal(p[2], {trechos}));
   }
 
+  // Ciclo 11: porta cujas parcelas não têm trecho (frente em outra rua, lote sem eixo) não serve de vizinha.
+  function temTrecho(parcelas) {
+    return parcelas.some(p => p[2].length > 0);
+  }
+
   function portaProxima(portas, numero, trechos) {
     if (!portas || numero === null || numero === undefined) return null;
     const exata = portas[String(numero)];
@@ -17,7 +22,7 @@
       const n = Number(chave);
       if (!Number.isInteger(n) || n === numero || n % 2 !== numero % 2) continue;
       const d = Math.abs(n - numero);
-      if (d > LIMITE_PORTA || !noLocal(portas[chave], trechos)) continue;
+      if (d > LIMITE_PORTA || !temTrecho(portas[chave]) || !noLocal(portas[chave], trechos)) continue;
       if (!melhor || d < melhor.d || (d === melhor.d && n < melhor.n)) melhor = {n, d};
     }
     return melhor ? {numero: melhor.n, exato: false} : null;
