@@ -235,6 +235,22 @@
       return !!s && ((s.integral || []).length > 0 || (s.parcial || []).length > 0);
     });
   }
+  // GPS de coleta dos roteiros da seletiva da área desta parcela, para o cartão do caminhão.
+  function gpsSeletivaArea(ruaKey, numero, parcela) {
+    var gc = extra && extra.gps_coleta;
+    var info = extra && extra.ruas && extra.ruas[ruaKey];
+    var ids = (((info && info.portas || {})[numero] || [])[parcela] || [])[2] || [];
+    var item = ((info && info.porParcela || {})[numero] || [])[parcela];
+    var coleta = item && item.coleta;
+    if (!gc || !coleta) return [];
+    var area = [];
+    ids.forEach(function (id) {
+      var s = (extra.trechos[id] || {}).seletiva || {};
+      (s.integral || []).concat(s.parcial || []).forEach(function (r) { if (area.indexOf(r) < 0) area.push(r); });
+    });
+    return area.filter(function (r) { return !!coleta[r] && gc.rotas[r] === 'seletiva'; }).sort()
+      .map(function (r) { return r + ' em ' + coleta[r][0] + (coleta[r][0] === 1 ? ' data' : ' datas'); });
+  }
   function vizinhos(numeros, numero) {
     var antes = null, depois = null;
     numeros.forEach(function (n) {
@@ -601,7 +617,10 @@
         if (((dados.portas_confirmadas_unidades || {})[ruaKey] || []).includes(numero)) mensagem += 'Consta também no cadastro de unidades autônomas. ';
         mensagem += detalhe.avisos.join(' ') + (temSeletiva && detalhe.rotas.length
           ? ' Trajeto mapeado junto à frente do lote desta parcela. O atendimento precisa de confirmação.'
-          : temSeletiva ? (temAreaSeletiva(((((extra.ruas[ruaKey] || {}).portas || {})[numero] || [])[detalhe.parcela] || [])[2])
+          : temSeletiva ? (gpsSeletivaArea(ruaKey, numero, detalhe.parcela).length
+            ? ' A rota mapeada do caminhão não passa junto à frente desta parcela, mas há GPS de coleta junto à frente (' +
+              gpsSeletivaArea(ruaKey, numero, detalhe.parcela).join('; ') + '); veja abaixo a área e o GPS.'
+            : temAreaSeletiva(((((extra.ruas[ruaKey] || {}).portas || {})[numero] || [])[detalhe.parcela] || [])[2])
             ? ' Nenhuma rota do caminhão foi identificada junto à frente desta parcela; veja abaixo a área planejada da seletiva.'
             : ' Nenhuma rota do caminhão nem área planejada da seletiva foi identificada para esta parcela.') : ' Informações da seletiva indisponíveis.');
       } else {
