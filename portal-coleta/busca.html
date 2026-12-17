@@ -116,10 +116,11 @@
 <script src="busca-endereco.js"></script>
 <script src="busca-parcelas.js"></script>
 <script src="busca-roteiros.js"></script>
+<script src="busca-locais.js"></script>
 <script>
 (function () {
   'use strict';
-  var dados = null, extra = null, temSeletiva = false;
+  var dados = null, extra = null, temSeletiva = false, todosBairros = [];
   var buscar = null;
   var planos = null;
   function planejado(modalidade, rota) {
@@ -158,6 +159,13 @@
       return;
     }
     lista.innerHTML = itensCodigo + consulta.sugestoes.map(function (rua) {
+      var locais = BuscaLocais.locaisDaRua(extra, rua);
+      if (locais) {
+        return locais.map(function (l, i) {
+          return '<li role="option"><button type="button" data-rua="' + esc(rua) + '" data-local="' + i + '">' +
+            esc(rua + ', ' + l.bairro) + '</button></li>';
+        }).join('');
+      }
       return '<li role="option"><button type="button" data-rua="' + esc(rua) + '">' + esc(rua) + '</button></li>';
     }).join('');
     var contagem = consulta.total === 1 ? '1 rua encontrada' : consulta.total + ' ruas encontradas';
@@ -237,7 +245,7 @@
     }).join('');
   }
 
-  function outrasModalidades(rua, numero, parcelaSelecionada) {
+  function outrasModalidades(rua, numero, parcelaSelecionada, lugar) {
     if (!extra) return '<p class="aviso">As outras modalidades estão indisponíveis.</p>';
     var info = extra.ruas[rua];
     var parcelas = info && info.portas[numero];
@@ -249,15 +257,18 @@
         '</div>';
     }
     var grupos = porRua ? [[null, null, info.trechos, {}]] : parcelas;
-    if (grupos.length > 1) aviso = 'Há ' + grupos.length + ' parcelas com esse endereço. ' + aviso;
+    if (lugar && porRua) grupos = [[null, null, lugar.trechos, {}]];
+    var contadas = lugar && !porRua ? grupos.filter(function (p) { return BuscaLocais.noLocal(p[2], lugar); }).length : grupos.length;
+    if (contadas > 1) aviso = 'Há ' + contadas + ' parcelas com esse endereço. ' + aviso;
     return '<p class="aviso">' + aviso + '</p>' + grupos.map(function (parcela, i) {
-      if (parcelaSelecionada != null && i !== parcelaSelecionada) return ''; 
+      if (parcelaSelecionada != null && i !== parcelaSelecionada) return '';
+      if (lugar && !porRua && !BuscaLocais.noLocal(parcela[2], lugar)) return '';
       var ids = parcela[2], gps = parcela[3];
       var codigos = Array.from(new Set(ids.map(function (t) { return extra.trechos[t].codigo; }).filter(Boolean)));
       var origem = porRua ? 'Trechos cadastrados da rua' :
         'Porta no cadastro de ' + (parcela[0] === 'lote' ? 'lotes' : 'unidades');
       if (!porRua && grupos.length > 1) origem = 'Parcela ' + (i + 1) + ' · ' + origem;
-      if (codigos.length) origem += ' · cód. ' + codigos.join(', ');
+      if (codigos.length) origem += ' · logradouro ' + codigos.join(', ');
       if (codigos.length > 1) origem += ' · Há mais de um logradouro possível.';
       function apresentar(conteudo) {
         if (grupos.length <= 3) return '<div class="res"><p class="linha dim">' + esc(origem) + '</p>' + conteudo + '</div>';
@@ -327,7 +338,7 @@
         !Array.isArray(d.periodo_seletiva) || d.periodo_seletiva.length !== 2 ||
         !d.periodo_seletiva.every(dataValida) || !Object.keys(d.vidro).length ||
         !Object.values(d.vidro).every(function (ds) { return ds.length && ds.every(dataValida); })) return false;
-    if (d.versao !== 1 || (temSeletiva && d.seletiva !== dados.gerado_em) || !d.trechos || !d.ruas ||
+    if ((d.versao !== 1 && d.versao !== 2) || (temSeletiva && d.seletiva !== dados.gerado_em) || !d.trechos || !d.ruas ||
         !Object.keys(d.ruas).length || !d.vidro || !Number.isFinite(d.raio_m)) return false;
     return Object.values(d.trechos).every(function (t) {
       return ['convencional', 'organicos', 'verdes'].every(function (m) {
@@ -348,11 +359,23 @@
     });
   }
 
-  function mostrarResultado(ruaKey, numero, parcelaSelecionada) {
+  function mostrarResultado(ruaKey, numero, parcelaSelecionada, local) {
     if (parcelaSelecionada === undefined) parcelaSelecionada = null;
+    var locais = BuscaLocais.locaisDaRua(extra, ruaKey);
+    if (local === undefined) local = null;
+    if (locais && local === null) {
+      if (typeof mapaBusca !== 'undefined') mapaBusca.fechar();
+      resultado.innerHTML = '<h2>' + esc(ruaKey) + (numero !== null ? ' — nº ' + numero : '') + '</h2><p class="aviso">Esta rua existe em mais de um bairro. Escolha:</p><ul>' +
+        locais.map(function (l, i) {
+          return '<li><button type="button" data-rua="' + esc(ruaKey) + '" data-local="' + i + '" data-numero="' + (numero === null ? '' : numero) + '">' + esc(ruaKey + ', ' + l.bairro) + '</button></li>';
+        }).join('') + '</ul>';
+      status('');
+      return;
+    }
+    var lugar = locais ? locais[local] : null;
     var rotas = dados.ruas[ruaKey] || [];
 
-    var titulo = ruaKey;
+    var titulo = lugar ? ruaKey + ', ' + lugar.bairro : ruaKey;
     var mensagem = '';
     var rotasExibidas = rotas;
     var numeroNoCartao = null;
@@ -425,7 +448,7 @@
     }
 
     var detalhe = numero !== null && extra && extra.versaoParcelas === 1
-      ? resolverConsulta({rua:ruaKey, numero:numero, codigo:null, parcela:parcelaSelecionada}, dados, extra) : null;
+      ? resolverConsulta({rua:ruaKey, numero:numero, codigo:null, parcela:parcelaSelecionada, trechos:lugar ? lugar.trechos : null}, dados, extra) : null;
     var escolha = '';
     if (detalhe && detalhe.opcoes.length) {
       if (detalhe.estado === 'parcela') {
@@ -455,6 +478,7 @@
       rotasExibidas = [];
       mensagem = 'Não há evidência individual confiável para esta porta. As rotas da rua são apenas referência.';
     }
+    if (lugar) rotasExibidas = [];
     if (typeof mapaBusca !== 'undefined') mapaBusca.fechar();
     resultado.innerHTML = '<h2>' + esc(titulo) + '</h2>' + escolha + '<h3>Seletiva · recicláveis secos</h3>' +
       (!temSeletiva ? '<div class="res">Seletiva indisponível no momento.</div>' :
@@ -463,17 +487,19 @@
       rotasExibidas.map(function (r) { return cartao(r, numeroNoCartao); }).join('');
     var outras = rotas.filter(function (r) { return rotasExibidas.indexOf(r) < 0; });
     if (outras.length) {
-      resultado.innerHTML += '<p class="aviso">Referência geral da rua, sem confirmação para esta parcela · ' + esc(outras.join(', ')) + '.</p>';
+      resultado.innerHTML += '<p class="aviso">' + (lugar
+        ? 'Referência da rua pelo nome, que existe em mais de um bairro; sem confirmação para este local · '
+        : 'Referência geral da rua, sem confirmação para esta parcela · ') + esc(outras.join(', ')) + '.</p>';
     }
-    resultado.innerHTML += '<h3>Outras modalidades</h3>' + outrasModalidades(ruaKey, numero, parcelaSelecionada);
+    resultado.innerHTML += '<h3>Outras modalidades</h3>' + outrasModalidades(ruaKey, numero, parcelaSelecionada, lugar);
     if (numero !== null) {
       resultado.innerHTML += '<p class="aviso"><a href="revisao-pontos.html?endereco=' +
         encodeURIComponent(ruaKey + ', ' + numero + (detalhe && detalhe.estado === 'parcela' && detalhe.opcoes[detalhe.parcela].codigos.length ? ' · código ' + detalhe.opcoes[detalhe.parcela].codigos.join(', ') : '')) + '">Registrar local de apresentação para este endereço</a></p>';
     }
     if (numero !== null && extra) consultarVidro(ruaKey, numero);
     var seletor = document.getElementById('escolha-parcela');
-    if (seletor) seletor.onchange = function () { mostrarResultado(ruaKey, numero, this.value === '' ? null : Number(this.value)); };
-    if (typeof mapaBusca !== 'undefined') mapaBusca.preparar(ruaKey, numero, extra, {parcela:parcelaSelecionada, aoSelecionar:function (i) { mostrarResultado(ruaKey, numero, i); var novo = resultado.querySelector('.espacial'); if (novo) novo.open = true; }});
+    if (seletor) seletor.onchange = function () { mostrarResultado(ruaKey, numero, this.value === '' ? null : Number(this.value), local); };
+    if (typeof mapaBusca !== 'undefined') mapaBusca.preparar(ruaKey, numero, extra, {parcela:parcelaSelecionada, trechos:lugar ? lugar.trechos : null, aoSelecionar:function (i) { mostrarResultado(ruaKey, numero, i, local); var novo = resultado.querySelector('.espacial'); if (novo) novo.open = true; }});
     status('');
   }
 
@@ -495,16 +521,29 @@
     var rua = b.getAttribute('data-rua');
     input.value = rua + (atualNumero === null ? '' : ' ' + atualNumero);
     lista.innerHTML = '';
-    mostrarResultado(rua, atualNumero);
+    var local = b.hasAttribute('data-local') ? Number(b.getAttribute('data-local')) : null;
+    mostrarResultado(rua, atualNumero, null, local);
   });
 
   input.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Enter' || !buscar) return;
     var consulta = buscar(input.value);
     if (consulta.selecionada) {
-      mostrarResultado(consulta.selecionada, consulta.numero);
+      mostrarResultado(consulta.selecionada, consulta.numero, null, null);
       lista.innerHTML = '';
-    } else if (planos) {
+    } else {
+      var sep = todosBairros.length ? BuscaLocais.separarBairro(input.value, todosBairros) : null;
+      if (sep) {
+        var c2 = buscar(sep.texto);
+        var locaisC2 = c2.selecionada ? BuscaLocais.locaisDaRua(extra, c2.selecionada) : null;
+        var i = locaisC2 ? BuscaLocais.escolherLocal(locaisC2, sep.bairro) : null;
+        if (i !== null) {
+          mostrarResultado(c2.selecionada, c2.numero, null, i);
+          lista.innerHTML = '';
+          return;
+        }
+      }
+      if (!planos) return;
       var cs = buscarCodigo(planos, input.value);
       if (cs.length === 1) { lista.innerHTML = ''; mostrarRoteiro(cs[0].codigo, cs[0].modalidade); }
     }
@@ -512,6 +551,12 @@
 
   // Ruas listadas no resultado de um roteiro.
   resultado.addEventListener('click', function (ev) {
+    var e = ev.target.closest('button[data-rua][data-local]');
+    if (e) {
+      var n = e.getAttribute('data-numero');
+      mostrarResultado(e.getAttribute('data-rua'), n === '' || n === null ? null : Number(n), null, Number(e.getAttribute('data-local')));
+      return;
+    }
     var b = ev.target.closest('ul button[data-rua]');
     if (!b) return;
     var rua = b.getAttribute('data-rua');
@@ -547,6 +592,10 @@
     try {
       if (arquivos[1] && conferirExtra(arquivos[1])) extra = arquivos[1];
     } catch (_) { extra = null; }
+    todosBairros = [];
+    if (extra) Object.keys(extra.ruas).forEach(function (r) {
+      (BuscaLocais.locaisDaRua(extra, r) || []).forEach(function (l) { if (todosBairros.indexOf(l.bairro) < 0) todosBairros.push(l.bairro); });
+    });
     planos = arquivos[2] && arquivos[2].versao === 1 && arquivos[2].roteiros ? arquivos[2] : null;
     if (!temSeletiva && !extra) throw new Error('nenhum índice disponível');
     var ruas = new Set(Object.keys(dados.ruas).concat(extra ? Object.keys(extra.ruas) : []));

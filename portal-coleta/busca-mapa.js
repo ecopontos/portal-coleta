@@ -99,6 +99,8 @@ window.mapaBusca = (() => {
     };
 
     function montar(info) {
+      if (selecao && Array.isArray(selecao.trechos))
+        info = {...info, trechos: Object.fromEntries(Object.entries(info.trechos).filter(([t]) => selecao.trechos.includes(Number(t))))};
       const m = mapa = L.map(el('.mapa'), {preferCanvas:true, maxZoom:20, minZoom:10});
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxNativeZoom:19, maxZoom:20,
@@ -111,9 +113,12 @@ window.mapaBusca = (() => {
       const marcacoes = L.layerGroup().addTo(m);
       const opcoes = [...painel.querySelectorAll('input')];
       let frentes, proximos, ponto, limites;
-      parcelas.forEach((_, i) => parcela.add(new Option('Parcela ' + (i + 1), i)));
-      parcela.parentElement.hidden = parcelas.length < 2;
-      if (parcelas.length > 1 && (!selecao || selecao.parcela == null)) el('.mensagem').textContent = 'Mapa da primeira parcela. Selecione o imóvel para confirmar.';
+      // Com um local escolhido, só entram as parcelas dentro dele; os índices originais são mantidos.
+      const visiveis = parcelas.map((_, i) => i).filter(i => !selecao || !Array.isArray(selecao.trechos) ||
+        !parcelas[i][2].length || parcelas[i][2].some(t => selecao.trechos.includes(t)));
+      visiveis.forEach(i => parcela.add(new Option('Parcela ' + (i + 1), i)));
+      parcela.parentElement.hidden = visiveis.length < 2;
+      if (visiveis.length > 1 && (!selecao || selecao.parcela == null)) el('.mensagem').textContent = 'Mapa da primeira parcela. Selecione o imóvel para confirmar.';
       if (selecao && selecao.parcela != null) parcela.value = String(selecao.parcela);
       Object.keys(indice.vidro).forEach(r => rota.add(new Option(r, r)));
       function datas() {
@@ -124,16 +129,17 @@ window.mapaBusca = (() => {
       datas();
       function centralizar() {
         ponto = null;
-        const i = Number(parcela.value);
+        const i = parcela.value === '' ? -1 : Number(parcela.value);
         const [amostras, gps] = parcelas[i] || [[], []];
         frentes = amostras;
         proximos = new Set(gps);
         const ids = indice.ruas[rua].portas[numero]?.[i]?.[2] || [];
-        const linhas = ids.length ? ids.map(t => info.trechos[t]) : Object.values(info.trechos);
+        let linhas = (ids.length ? ids.map(t => info.trechos[t]) : Object.values(info.trechos)).filter(Boolean);
+        if (!linhas.length) linhas = Object.values(info.trechos);
         if (camadas.rua) camadas.rua.remove();
         camadas.rua = L.polyline(linhas, {color:'#135d9d', weight:5, opacity:.8, interactive:false}).addTo(m);
         limites = frentes.length ? L.latLngBounds(frentes.map(p => L.latLng(p).toBounds(75)).flatMap(b => [b.getSouthWest(),b.getNorthEast()])) : camadas.rua.getBounds();
-        el('.mensagem').textContent = frentes.length ? (parcelas.length > 1 && (!selecao || selecao.parcela == null) ? 'Mostrando a primeira parcela. Selecione o imóvel para confirmar.' : 'Frente cadastrada · local de apresentação dos resíduos a confirmar.') :
+        el('.mensagem').textContent = frentes.length ? (visiveis.length > 1 && (!selecao || selecao.parcela == null) ? 'Mostrando a primeira parcela. Selecione o imóvel para confirmar.' : 'Frente cadastrada · local de apresentação dos resíduos a confirmar.') :
           (numero === null ? 'Vista da rua. Informe o número para localizar a frente.' :
           'Sem frente vinculada a este número. A vista mostra a rua quando disponível.');
         if (limites.isValid()) m.fitBounds(limites, {padding:[18,18], maxZoom:18, animate:false});

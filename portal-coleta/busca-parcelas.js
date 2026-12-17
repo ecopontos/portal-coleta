@@ -35,6 +35,7 @@ function resolverConsulta(q, seletiva, modalidades) {
   if (!resultado.opcoes.length) return resultado;
   let opcoes = resultado.opcoes;
   if (q.codigo !== null && q.codigo !== undefined) opcoes = opcoes.filter(o=>o.codigos.includes(q.codigo));
+  if (Array.isArray(q.trechos)) opcoes = opcoes.filter(o => !o.trechos.length || o.trechos.some(t => q.trechos.includes(t)));
   if (q.parcela !== null && q.parcela !== undefined) opcoes = opcoes.filter(o=>o.parcela===q.parcela);
   if (opcoes.length !== 1) { resultado.estado='escolha'; return resultado; }
   if (opcoes[0].origemCodigo==='conflito') { resultado.avisos.push('Códigos em conflito. É necessária revisão.'); return resultado; }
