@@ -9,7 +9,7 @@ function criarBuscaEndereco(ruas, todasRuas = [], opcoes = {}) {
   const de = (mapa, p) => Object.prototype.hasOwnProperty.call(mapa, p) ? mapa[p] : p;
 
   function normalizar(texto) {
-    return texto.trim().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    return texto.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .toUpperCase().replace(/\s+/g, ' ');
   }
 
@@ -156,6 +156,14 @@ function criarBuscaEndereco(ruas, todasRuas = [], opcoes = {}) {
     if (termo && !achados.length && prioridadeSemVinculo === Infinity && q.comTipo) {
       etapa = 'sem_tipo';
       ({achados} = coletar(prioridadeSemTipo, q));
+      // Pedaço de palavra (prioridade >= 3) não basta para escolher: tenta a busca tolerante antes.
+      if (achados.length && achados[0].prioridade >= 3 && q.tokens.length) {
+        const tolerantes = coletar(custoTolerante, q).achados;
+        if (tolerantes.length) {
+          etapa = 'tolerante';
+          achados = tolerantes;
+        }
+      }
     }
     if (termo && !achados.length && prioridadeSemVinculo === Infinity && q.tokens.length) {
       etapa = 'tolerante';
@@ -167,7 +175,8 @@ function criarBuscaEndereco(ruas, todasRuas = [], opcoes = {}) {
       ? prioridadeSemVinculo <= 1.5 && prioridadeSemVinculo <= primeira.prioridade
       : prioridadeSemVinculo < Infinity;
     let selecionada = null;
-    if (primeira && !semVinculo) {
+    const fraca = etapa === 'sem_tipo' && primeira && primeira.prioridade > 1.5;
+    if (primeira && !semVinculo && !fraca) {
       const unica = etapa !== 'tolerante' && (achados.length === 1 ||
         (primeira.prioridade <= 1.5 && primeira.prioridade < achados[1].prioridade));
       if (unica) selecionada = primeira.rua;
