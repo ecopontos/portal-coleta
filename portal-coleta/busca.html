@@ -385,12 +385,16 @@
     function dataValida(data) { return typeof data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data); }
     function metrosValidos(t) {
       if (t.metros === undefined) return true;
-      var total = t.metros && t.metros.comprimento;
-      return Number.isInteger(total) && total > 0 && Object.keys(t.metros).every(function (m) {
-        return m === 'comprimento' || (['convencional', 'organicos', 'verdes', 'vidro'].includes(m) &&
-          Object.entries(t.metros[m]).every(function (par) {
-            return ((t[m] || {}).parcial || []).includes(par[0]) && Number.isInteger(par[1]) && par[1] > 0 && par[1] <= total;
-          }));
+      if (!t.metros || typeof t.metros !== 'object' || Array.isArray(t.metros)) return false;
+      var total = t.metros.comprimento;
+      return Object.keys(t.metros).length > 1 && Number.isInteger(total) && total > 0 && Object.keys(t.metros).every(function (m) {
+        if (m === 'comprimento') return true;
+        var rotas = t.metros[m];
+        return ['convencional', 'organicos', 'verdes', 'vidro'].includes(m) && rotas && typeof rotas === 'object' &&
+          !Array.isArray(rotas) && Object.keys(rotas).length > 0 &&
+          Object.entries(rotas).every(function (par) {
+            return ((t[m] || {}).parcial || []).includes(par[0]) && Number.isInteger(par[1]) && par[1] > 0 && par[1] < 0.9 * total;
+          });
       });
     }
     if (!d.ausentes || !['organicos', 'verdes'].every(function (m) { return Array.isArray(d.ausentes[m]); })) return false;
