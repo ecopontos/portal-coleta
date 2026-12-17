@@ -263,7 +263,7 @@
     var info = extra.ruas[rua];
     var parcelas = info && info.portas[numero];
     var porRua = numero === null;
-    var aviso = 'A cobertura indica quanto do trecho fica dentro da área mapeada. O local de apresentação dos resíduos e o atendimento na porta ainda precisam de confirmação.';
+    var aviso = 'A cobertura indica quanto do trecho fica dentro da área mapeada; integral inclui os trechos que os roteiros da modalidade, somados, cobrem em 90% ou mais. O local de apresentação dos resíduos e o atendimento na porta ainda precisam de confirmação.';
     if (!info || (!porRua && !parcelas)) {
       return '<h3>Convencional, orgânicos, verdes e vidro</h3><div class="res">' +
         (porRua ? 'Sem trecho cadastral vinculado à rua.' : 'Sem vínculo cadastral para esta porta. Pesquise sem o número para consultar a rua.') +
@@ -645,7 +645,7 @@
       document.getElementById('fontes').textContent =
         'GPS de despacho da seletiva de ' + extra.periodo_seletiva.map(dataLocal).join(' a ') +
         '. Convencional · polígonos de 12/11/2026. Orgânicos e verdes · reanálise de novembro de 2026, com SAT01 revisado (Arrumado 2). ' +
-        'A cobertura integral ou parcial indica a parte do trecho dentro do polígono. Vidro · GPS na etapa declarada de coleta, ' +
+        'A cobertura integral ou parcial indica a parte do trecho dentro do polígono; integral inclui os trechos que os roteiros da modalidade, somados, cobrem em 90% ou mais. Vidro · GPS na etapa declarada de coleta, ' +
         periodos.join(', ') + '. Índice gerado em ' + dataLocal(extra.gerado_em.slice(0, 10)) + '.';
     }
     status('Pronto. Digite sua rua (e o número da porta, se quiser).');
