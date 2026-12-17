@@ -92,7 +92,7 @@
 
   <form role="search" onsubmit="return false">
     <label for="busca">Digite sua rua (e, se quiser, o número da porta)</label>
-    <input type="search" id="busca" placeholder="Ex.: Av. da Saudade, 123 ou Almeida Coelho" autocomplete="off" spellcheck="false">
+    <input type="search" id="busca" placeholder="Ex.: Av. da Saudade, 123 · Almeida Coelho · 88036-002" autocomplete="off" spellcheck="false">
   </form>
 
   <ul class="sug" id="sugestoes" role="listbox" aria-label="Ruas encontradas"></ul>
@@ -118,6 +118,7 @@
 <script src="busca-roteiros.js"></script>
 <script src="busca-locais.js"></script>
 <script src="busca-portas.js"></script>
+<script src="busca-cep.js"></script>
 <script>
 (function () {
   'use strict';
@@ -141,8 +142,28 @@
   }
   function status(m) { statusEl.textContent = m; statusEl.className = 'status'; }
 
+  function mostrarCep(c) {
+    atualNumero = c.numero;
+    var rotulo = 'CEP ' + BuscaCep.formatarCep(c.cep);
+    if (!c.opcoes.length) {
+      lista.innerHTML = '<li class="vazia">CEP não encontrado no cadastro; tente o nome da rua</li>';
+      status(rotulo);
+      return;
+    }
+    lista.innerHTML = c.opcoes.map(function (o) {
+      var locais = BuscaLocais.locaisDaRua(extra, o.rua);
+      var comLocal = locais && o.local !== null && locais[o.local];
+      return '<li role="option"><button type="button" data-rua="' + esc(o.rua) + '"' +
+        (comLocal ? ' data-local="' + o.local + '">' + esc(o.rua + ', ' + comLocal.bairro) : '>' + esc(o.rua)) +
+        '</button></li>';
+    }).join('');
+    status(rotulo + ' · ' + (c.opcoes.length === 1 ? '1 rua' : c.opcoes.length + ' ruas'));
+  }
+
   function mostrarSugestoes(q) {
     if (!buscar) return;
+    var porCep = extra ? BuscaCep.resolverCep(extra, q) : null;
+    if (porCep) { mostrarCep(porCep); return; }
     var consulta = buscar(q);
     var sepQ = todosBairros.length ? BuscaLocais.separarBairro(q, todosBairros) : null;
     if (sepQ) {
@@ -553,6 +574,16 @@
 
   input.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Enter' || !buscar) return;
+    var porCep = extra ? BuscaCep.resolverCep(extra, input.value) : null;
+    if (porCep) {
+      if (porCep.selecionada) {
+        var sel = porCep.selecionada;
+        var locaisSel = BuscaLocais.locaisDaRua(extra, sel.rua);
+        lista.innerHTML = '';
+        mostrarResultado(sel.rua, porCep.numero, null, locaisSel && sel.local !== null ? sel.local : null);
+      }
+      return;
+    }
     var consulta = buscar(input.value);
     if (consulta.selecionada) {
       mostrarResultado(consulta.selecionada, consulta.numero, null, null);
