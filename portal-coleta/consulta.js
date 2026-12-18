@@ -1,7 +1,7 @@
 'use strict';
 (function () {
   var indice, seletiva, dias, buscar, bairros = [], atual, salvo = [], revisao = 0;
-  var mapa, marcador, vias, geometrias, blocos = {}, movimento = 0;
+  var mapa, marcador, geometrias, blocos = {}, movimento = 0;
   var chave = 'portal-coleta:enderecos';
   function el(id) { return document.getElementById(id); }
   function status(texto) { el('status').textContent = texto; }
@@ -209,7 +209,7 @@
     el('resultado').focus();
   }
 
-  // Os blocos e as linhas de rua são locais, inclusive o fundo do mapa.
+  // A consulta por ponto e as vias de reserva usam os mesmos blocos locais.
   function bloco(i) {
     if (!blocos[i]) blocos[i] = carregar('busca-mapa/ruas-' + i + '.json?v=' + encodeURIComponent(indice.gerado_em))
       .then(function (d) {
@@ -318,15 +318,24 @@
   function iniciarMapa() {
     if (!window.L) return;
     mapa = L.map(el('mapa'),{preferCanvas:true, minZoom:11,maxZoom:20}).setView([-27.595,-48.548],15);
-    vias = L.layerGroup().addTo(mapa);
     mapa.on('click',function (e) { escolherPonto([e.latlng.lat,e.latlng.lng]); });
+    if (window.mapaBusca && mapaBusca.fundoDeRuas) {
+      mapaBusca.fundoDeRuas().once('tileerror', desenharViasLocais).addTo(mapa);
+    } else {
+      desenharViasLocais();
+    }
+  }
+  function desenharViasLocais() {
+    // Abaixo das imagens (tilePane, 200), para não cobrir os nomes se a rede voltar.
+    mapa.createPane('viasLocais').style.zIndex = 150;
+    var vias = L.layerGroup().addTo(mapa);
     todosBlocos().then(function (bls) {
       var ruas = [];
       bls.forEach(function (bl) {
         Object.keys(bl).forEach(function (nome) {
           var g = bl[nome];
           var linhas = Object.keys(g.trechos).map(function (id) { return g.trechos[id]; });
-          var linha = L.polyline(linhas,{color:'#789487',weight:3,interactive:false});
+          var linha = L.polyline(linhas,{pane:'viasLocais',color:'#789487',weight:3,interactive:false});
           if (linha.getBounds().isValid()) ruas.push(linha);
         });
       });

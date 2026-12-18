@@ -8,6 +8,13 @@ window.mapaBusca = (() => {
     mapa = null;
   }
 
+  function fundoDeRuas() {
+    return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxNativeZoom:19, maxZoom:20,
+      attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    });
+  }
+
   function carregar(nome, versao) {
     const chave = nome + '.json?v=' + encodeURIComponent(versao);
     if (!cache.has(chave)) {
@@ -102,10 +109,9 @@ window.mapaBusca = (() => {
       if (selecao && Array.isArray(selecao.trechos))
         info = {...info, trechos: Object.fromEntries(Object.entries(info.trechos).filter(([t]) => selecao.trechos.includes(Number(t))))};
       const m = mapa = L.map(el('.mapa'), {preferCanvas:true, maxZoom:20, minZoom:10});
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxNativeZoom:19, maxZoom:20,
-        attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-      }).on('tileerror', () => { el('.fundo').textContent = 'Fundo de ruas indisponível. As camadas locais continuam visíveis.'; }).addTo(m);
+      fundoDeRuas().on('tileerror', () => {
+        el('.fundo').textContent = 'Fundo de ruas indisponível. As camadas locais continuam visíveis.';
+      }).addTo(m);
       L.control.scale({imperial:false}).addTo(m);
       const parcelas = info.portas[numero] || [];
       const parcela = el('.parcela'), dia = el('.dia'), rota = el('.rota');
@@ -265,5 +271,5 @@ window.mapaBusca = (() => {
       }
     }
   }
-  return {preparar, fechar, areasDaFrente};
+  return {preparar, fechar, areasDaFrente, fundoDeRuas};
 })();
