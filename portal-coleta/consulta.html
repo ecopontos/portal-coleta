@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coleta de lixo · Florianópolis</title>
+  <link rel="stylesheet" href="../vendor/leaflet.css">
+  <link rel="stylesheet" href="consulta.css">
+</head>
+<body>
+<main>
+  <header><h1>Coleta de lixo</h1></header>
+  <div id="atalhos" aria-label="Endereços salvos"></div>
+  <form role="search">
+    <label for="busca">Digite sua rua e o número</label>
+    <input type="search" id="busca" placeholder="Ex.: Servidão Seove, 67" autocomplete="off">
+    <button type="button" id="usar-localizacao">Usar minha localização</button>
+  </form>
+  <ul id="sugestoes" role="listbox" aria-label="Ruas encontradas"></ul>
+  <div id="status" aria-live="polite">Pronto</div>
+  <div id="mapa" role="region" aria-label="Mapa do endereço"></div>
+  <section id="resultado" aria-live="polite"></section>
+  <div id="folha-endereco" hidden role="dialog" aria-labelledby="folha-titulo">
+    <h2 id="folha-titulo">Confirme o endereço</h2>
+    <p>Confira se é aqui e diga o número da casa. A coleta vale para onde está o pino.</p>
+    <p id="folha-endereco-texto"></p>
+    <button type="button" id="corrigir-endereco">Corrigir rua, bairro ou CEP</button>
+    <label>Número <input id="campo-numero" inputmode="numeric"></label>
+    <label>Complemento (opcional) <input id="campo-complemento"></label>
+    <label>Nome do endereço (opcional) <input id="campo-nome" placeholder="Casa, trabalho"></label>
+    <button type="button" id="salvar-endereco">Salvar endereço</button>
+    <button type="button" id="cancelar-endereco">Cancelar</button>
+  </div>
+  <footer>
+    <p>Dias e horários previstos nos roteiros da PMF; podem mudar por feriado, obra ou operação. Confirme no calendário da COMCAP.</p>
+    <details>
+      <summary>Como esta consulta funciona</summary>
+      <ul>
+        <li>A base reúne o cadastro de lotes e o traçado das ruas.</li>
+        <li>A consulta compara a frente do lote com o eixo da rua.</li>
+        <li>Os dias vêm das informações de cada roteiro de coleta.</li>
+        <li>O horário é uma previsão. A hora de passagem pode variar.</li>
+        <li>Só a COMCAP confirma mudanças na operação.</li>
+      </ul>
+    </details>
+    <p id="meta" hidden></p>
+  </footer>
+</main>
+<script defer src="../vendor/leaflet.js"></script>
+<script defer src="busca-endereco.js"></script>
+<script defer src="busca-parcelas.js"></script>
+<script defer src="busca-roteiros.js"></script>
+<script defer src="busca-locais.js"></script>
+<script defer src="busca-portas.js"></script>
+<script defer src="busca-cep.js"></script>
+<script defer src="busca-resposta.js"></script>
+<script defer src="busca-mapa.js"></script>
+<script defer src="consulta.js"></script>
+</body>
+</html>
