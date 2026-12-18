@@ -45,6 +45,20 @@
     });
     return saida;
   }
+  function metadeDoTrecho(itens) {
+    var saida = {};
+    (itens || []).forEach(function (it) {
+      var mt = (it && it.metade) || {};
+      Object.keys(mt).forEach(function (cod) {
+        var dest = saida[cod] = saida[cod] || {};
+        Object.keys(mt[cod]).forEach(function (r) {
+          var v = mt[cod][r];
+          if (!(dest[r] >= v)) dest[r] = v;
+        });
+      });
+    });
+    return saida;
+  }
   function porta(a) {
     var info = indice.ruas[a.rua];
     if (!info || a.numero == null) return null;
@@ -61,7 +75,7 @@
     }
     var itens = (info.porParcela || {})[ref.numero] || [];
     return {numero:ref.numero, parcela:i, exata:ref.exato, trechos:info.portas[ref.numero][i][2],
-      coletaTrecho:coletaDoTrecho(itens)};
+      coletaTrecho:coletaDoTrecho(itens), metade:metadeDoTrecho(itens)};
   }
   function fechar() {
     revisao++;
@@ -114,7 +128,8 @@
     var ponto = a.pino || a.referencia;
     if (frente && !frente.exata) ponto = frente;
     var r = BuscaResposta.resposta({extra:indice, dias:dias, porta:frente && frente.exata ? frente : null,
-      ponto:ponto, coletaTrecho:(frente && frente.coletaTrecho) || {}});
+      ponto:ponto, coletaTrecho:(frente && frente.coletaTrecho) || {},
+      metade:(frente && frente.metade) || {}});
     var painel = el('resultado');
     painel.textContent = '';
     r.cartoes.forEach(function (c) {

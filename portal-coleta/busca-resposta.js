@@ -31,6 +31,7 @@ var BuscaResposta = (function () {
     var indice = opts.extra;
     var horarios = opts.dias || {};
     var coletaTrecho = opts.coletaTrecho || {};
+    var metade = opts.metade || {};
     ORDEM.forEach(function (mod) {
       var rotas = [], classificado = true;
       alvo.trechos.forEach(function (id) {
@@ -39,8 +40,10 @@ var BuscaResposta = (function () {
         var ausentes = (indice.ausentes || {})[mod] || [];
         if (!trecho || ausentes.indexOf(id) >= 0) classificado = false;
         unir(rotas, classe.integral || []);
-        var gps = coletaTrecho[(trecho || {}).codigo] || {};
-        (classe.parcial || []).forEach(function (r) { if (gps[r]) unir(rotas, [r]); });
+        var codigo = (trecho || {}).codigo;
+        var gps = coletaTrecho[codigo] || {};
+        var cob = metade[codigo] || {};
+        (classe.parcial || []).forEach(function (r) { if (gps[r] || cob[r] >= 0.5) unir(rotas, [r]); });
       });
       if (mod === 'vidro' && alvo.vidro) unir(rotas, alvo.vidro);
       if (!rotas.length) {

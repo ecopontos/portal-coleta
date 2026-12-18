@@ -310,29 +310,41 @@
     return saida;
   }
 
-  function coletaTrechoLinha(modalidade, ids, item) {
-    var ct = item && item.coleta_trecho;
-    if (!ct) return '';
+  function evidenciasLinha(modalidade, ids, item) {
+    if (!item) return '';
     var gc = extra.gps_coleta || {rotas: {}};
-    var partes = [];
+    var partes = [], coberturas = [];
+    var ct = item.coleta_trecho || {};
+    var mt = item.metade || {};
     ids.forEach(function (id) {
       var cod = (extra.trechos[id] || {}).codigo;
       var mapa = cod && ct[cod];
-      if (!mapa) return;
-      Object.keys(mapa).sort().forEach(function (r) {
-        if ((gc.rotas || {})[r] !== modalidade) return;
-        var v = mapa[r];
-        partes.push(r + ' no trecho ' + id + ' em ' + v[0] + (v[0] === 1 ? ' data' : ' datas') +
-          ' (última em ' + dataLocal(v[1]) + ')');
-      });
+      if (mapa) {
+        Object.keys(mapa).sort().forEach(function (r) {
+          if ((gc.rotas || {})[r] !== modalidade) return;
+          var v = mapa[r];
+          partes.push(r + ' no trecho ' + id + ' em ' + v[0] + (v[0] === 1 ? ' data' : ' datas') +
+            ' (última em ' + dataLocal(v[1]) + ')');
+        });
+      }
+      var mapaMt = cod && mt[cod];
+      if (mapaMt) {
+        Object.keys(mapaMt).sort().forEach(function (r) {
+          if ((gc.rotas || {})[r] !== modalidade) return;
+          coberturas.push(r + ' no trecho ' + id + ' (' + Math.round(mapaMt[r] * 100) + '% da testada)');
+        });
+      }
     });
-    return partes.length ? '<p class="linha">GPS de coleta no trecho: ' + esc(partes.join('; ')) + '</p>' : '';
+    var saida = '';
+    if (partes.length) saida += '<p class="linha">GPS de coleta no trecho: ' + esc(partes.join('; ')) + '</p>';
+    if (coberturas.length) saida += '<p class="linha">Cobertura da testada: ' + esc(coberturas.join('; ')) + '</p>';
+    return saida;
   }
 
-  function temColetaTrecho(d) {
+  function temEvidencia(d) {
     return Object.values(d.ruas || {}).some(function (info) {
       return Object.values(info.porParcela || {}).some(function (itens) {
-        return itens.some(function (it) { return !!(it && it.coleta_trecho); });
+        return itens.some(function (it) { return !!(it && (it.coleta_trecho || it.metade)); });
       });
     });
   }
@@ -417,7 +429,7 @@
           return '<div class="modalidade"><h4>' + m[1] + '</h4>' +
             (conteudo || '<span class="dim">Sem cobertura identificada no mapa consultado.</span>') +
             (!porRua && extra.gps_coleta ? gpsColetaLinha(m[0], coletaGps, ids) : '') +
-            (!porRua ? coletaTrechoLinha(m[0], ids, itemPorta) : '') +
+            (!porRua ? evidenciasLinha(m[0], ids, itemPorta) : '') +
             (m[0] === 'vidro' ? frente : '') + '</div>';
         }).join('');
       if (!ids.length) {
@@ -533,6 +545,34 @@
         });
       });
     }
+    function metadeValida(d) {
+      var mods = ['convencional', 'organicos', 'verdes', 'vidro', 'seletiva'];
+      var parciais = {};
+      Object.keys(d.trechos || {}).forEach(function (id) {
+        var t = d.trechos[id] || {};
+        var rotas = parciais[t.codigo] = parciais[t.codigo] || {};
+        mods.forEach(function (m) {
+          ((t[m] || {}).parcial || []).forEach(function (r) { rotas[r] = true; });
+        });
+      });
+      return Object.values(d.ruas || {}).every(function (info) {
+        return Object.values(info.porParcela || {}).every(function (itens) {
+          return Array.isArray(itens) && itens.every(function (it) {
+            if (!it || it.metade === undefined) return true;
+            var mt = it.metade;
+            if (!mt || typeof mt !== 'object' || Array.isArray(mt) || !Object.keys(mt).length) return false;
+            return Object.keys(mt).every(function (cod) {
+              var rs = mt[cod];
+              return !!parciais[cod] && rs && typeof rs === 'object' && !Array.isArray(rs) && Object.keys(rs).length > 0 &&
+                Object.keys(rs).every(function (r) {
+                  var v = rs[r];
+                  return typeof v === 'number' && isFinite(v) && v >= 0.5 && v <= 1 && parciais[cod][r] === true;
+                });
+            });
+          });
+        });
+      });
+    }
     if (!d.ausentes || !['organicos', 'verdes'].every(function (m) { return Array.isArray(d.ausentes[m]); })) return false;
     if (typeof d.gerado_em !== 'string' || !dataValida(d.gerado_em.slice(0, 10)) ||
         !Array.isArray(d.periodo_seletiva) || d.periodo_seletiva.length !== 2 ||
@@ -542,6 +582,7 @@
         !Object.keys(d.ruas).length || !d.vidro || !Number.isFinite(d.raio_m)) return false;
     if (!gpsColetaValido(d)) return false;
     if (!coletaTrechoValida(d)) return false;
+    if (!metadeValida(d)) return false;
     return Object.values(d.trechos).every(function (t) {
       return metrosValidos(t) && ['convencional', 'organicos', 'verdes', 'vidro', 'seletiva'].every(function (m) {
         return !t[m] || Object.entries(t[m]).every(function (par) {
@@ -854,7 +895,7 @@
         (extra.gps_coleta ? ' GPS de coleta · posições do período de coleta declarado nos despachos (Relatório 4), a até ' + extra.raio_m +
           ' m da frente, de ' + extra.gps_coleta.periodo.map(dataLocal).join(' a ') +
           '; verdes identificados pela data do calendário da Prefeitura. É evidência de passagem, não confirmação de atendimento; a ausência de GPS não indica falta de coleta.' : '') +
-        (temColetaTrecho(extra) ? ' Regra dos parciais (ciclo 16) · trecho só parcial vira integral quando é ponta de rua (logradouro com >= 2 trechos, o único parcial numa ponta e o resto integral) ou quando a cobertura do sistema na modalidade é 50% ou mais; o resto só conta na porta que tem GPS de coleta no trecho (coleta_trecho); o que não tem evidência sai do índice. A regra dos 15 m do ciclo 14 saiu.' : '');
+        (temEvidencia(extra) ? ' Regra dos parciais (ciclo 16/16.1) · trecho só parcial vira integral quando é ponta de rua (logradouro com >= 2 trechos, o único parcial numa ponta e o resto integral); no resto, a rota parcial só conta na porta que tem GPS de coleta no trecho (coleta_trecho) ou cobertura da testada por rota >= 50% (metade); o que não tem evidência sai do índice. A regra dos 15 m do ciclo 14 saiu.' : '');
     }
     status('Pronto. Digite sua rua (e o número da porta, se quiser).');
     if (input.value) mostrarSugestoes(input.value);
