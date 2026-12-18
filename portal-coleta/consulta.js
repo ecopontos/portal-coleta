@@ -31,6 +31,20 @@
     var local = bairro(a);
     return a.rua + (a.numero != null ? ', ' + a.numero : '') + (local ? ' · ' + local.bairro : '');
   }
+  function coletaDoTrecho(itens) {
+    var saida = {};
+    (itens || []).forEach(function (it) {
+      var ct = (it && it.coleta_trecho) || {};
+      Object.keys(ct).forEach(function (cod) {
+        var dest = saida[cod] = saida[cod] || {};
+        Object.keys(ct[cod]).forEach(function (r) {
+          var v = ct[cod][r];
+          if (!dest[r] || v[0] > dest[r][0]) dest[r] = v;
+        });
+      });
+    });
+    return saida;
+  }
   function porta(a) {
     var info = indice.ruas[a.rua];
     if (!info || a.numero == null) return null;
@@ -47,7 +61,7 @@
     }
     var itens = (info.porParcela || {})[ref.numero] || [];
     return {numero:ref.numero, parcela:i, exata:ref.exato, trechos:info.portas[ref.numero][i][2],
-      excluidos:(itens[i] || {}).excluidos};
+      coletaTrecho:coletaDoTrecho(itens)};
   }
   function fechar() {
     revisao++;
@@ -99,7 +113,8 @@
   function cartoes(a, frente) {
     var ponto = a.pino || a.referencia;
     if (frente && !frente.exata) ponto = frente;
-    var r = BuscaResposta.resposta({extra:indice, dias:dias, porta:frente && frente.exata ? frente : null, ponto:ponto});
+    var r = BuscaResposta.resposta({extra:indice, dias:dias, porta:frente && frente.exata ? frente : null,
+      ponto:ponto, coletaTrecho:(frente && frente.coletaTrecho) || {}});
     var painel = el('resultado');
     painel.textContent = '';
     r.cartoes.forEach(function (c) {

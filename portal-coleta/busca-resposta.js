@@ -30,22 +30,19 @@ var BuscaResposta = (function () {
     if (!alvo || !alvo.trechos || !alvo.trechos.length) return resultado;
     var indice = opts.extra;
     var horarios = opts.dias || {};
+    var coletaTrecho = opts.coletaTrecho || {};
     ORDEM.forEach(function (mod) {
-      var rotas = [], fora = (alvo.excluidos || {})[mod] || {};
-      var completa = true, classificado = true;
+      var rotas = [], classificado = true;
       alvo.trechos.forEach(function (id) {
         var trecho = indice.trechos[id];
         var classe = (trecho && trecho[mod]) || {};
         var ausentes = (indice.ausentes || {})[mod] || [];
         if (!trecho || ausentes.indexOf(id) >= 0) classificado = false;
-        function incluir(r) { return !Object.prototype.hasOwnProperty.call(fora, r); }
-        var integrais = (classe.integral || []).filter(incluir);
-        if (!integrais.length) completa = false;
-        unir(rotas, integrais.concat((classe.parcial || []).filter(incluir)));
+        unir(rotas, classe.integral || []);
+        var gps = coletaTrecho[(trecho || {}).codigo] || {};
+        (classe.parcial || []).forEach(function (r) { if (gps[r]) unir(rotas, [r]); });
       });
-      if (mod === 'vidro' && alvo.vidro) {
-        unir(rotas, alvo.vidro.filter(function (r) { return !fora[r]; }));
-      }
+      if (mod === 'vidro' && alvo.vidro) unir(rotas, alvo.vidro);
       if (!rotas.length) {
         if (classificado) resultado.outros.push(mod);
         return;
@@ -61,7 +58,7 @@ var BuscaResposta = (function () {
       });
       dias.sort();
       resultado.cartoes.push({modalidade:mod, nome:NOMES[mod],
-        situacao:opts.porta ? (completa ? 'Passa na frente do seu lote' : 'Passa em parte da frente do seu lote') : 'No ponto marcado',
+        situacao:opts.porta ? 'Passa na frente do seu lote' : 'No ponto marcado',
         escala:escalaSemanal(dias), diasTexto:textoDias(dias) || (calendario ? 'Datas divulgadas no calendário da PMF' : 'Dias não informados'),
         horario:textoHorario(faixas, horas), divergente:divergente,
         nota:'Previsto — dias e horários descritos nos roteiros da PMF' + (divergente ? ' · Horário pode variar' : '')});
