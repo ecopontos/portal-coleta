@@ -278,14 +278,14 @@
 
   function dataLocal(d) { return d.split('-').reverse().join('/'); }
 
-  function gpsColetaLinha(modalidade, coleta, ids) {
+  function gpsColetaLinha(modalidade, coleta, ids, fora) {
     var gc = extra.gps_coleta;
     var area = [];
     ids.forEach(function (id) {
       var classes = extra.trechos[id][modalidade] || {};
       ['integral', 'parcial'].forEach(function (c) {
         (classes[c] || []).forEach(function (r) {
-          if (area.indexOf(r) < 0 && !(extra.vidro && extra.vidro[r])) area.push(r);
+          if (area.indexOf(r) < 0 && !(extra.vidro && extra.vidro[r]) && !(fora && fora[r])) area.push(r);
         });
       });
     });
@@ -309,6 +309,14 @@
     return saida;
   }
 
+  function temExcluidos(d) {
+    return Object.values(d.ruas || {}).some(function (info) {
+      return Object.values(info.porParcela || {}).some(function (itens) {
+        return itens.some(function (it) { return !!(it && it.excluidos); });
+      });
+    });
+  }
+
   function metrosTexto(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' m'; }
 
   function medida(id, modalidade, rota) {
@@ -317,12 +325,13 @@
     return v ? ' (' + metrosTexto(v) + ' de ' + metrosTexto(m.comprimento) + ')' : '';
   }
 
-  function coberturas(ids, modalidade) {
+  function coberturas(ids, modalidade, fora) {
     var porRota = new Map();
     ids.forEach(function (id) {
       var classes = extra.trechos[id][modalidade] || {};
       Object.keys(classes).forEach(function (classe) {
         classes[classe].forEach(function (rota) {
+          if (fora && fora[rota]) return;
           if (!porRota.has(rota)) porRota.set(rota, { integral: [], parcial: [] });
           porRota.get(rota)[classe].push(id);
         });
@@ -379,15 +388,21 @@
       }
       var itemParcela = !porRua && extra.gps_coleta && info.porParcela && info.porParcela[numero] ? info.porParcela[numero][i] : null;
       var coletaGps = (itemParcela && itemParcela.coleta) || {};
+      var itemPorta = !porRua && info.porParcela && info.porParcela[numero] ? info.porParcela[numero][i] : null;
+      var excluidos = (itemPorta && itemPorta.excluidos) || {};
       var frente = porRua ? '' : '<div class="vidro-frente" data-parcela="' + i + '">Consultando área e GPS da frente…</div>';
       var mapas = [['seletiva', 'Seletiva (área do roteiro)'], ['convencional', 'Convencional'], ['organicos', 'Orgânicos'], ['verdes', 'Verdes'], ['vidro', 'Vidro']]
         .map(function (m) {
-          var conteudo = coberturas(ids, m[0]);
+          var fora = excluidos[m[0]] || null;
+          var conteudo = coberturas(ids, m[0], fora);
           var faltam = ids.filter(function (id) { return (extra.ausentes[m[0]] || []).includes(id); });
           if (faltam.length) conteudo += '<p class="linha dim">Sem classificação para o trecho ' + esc(faltam.join(', ')) + '.</p>';
           return '<div class="modalidade"><h4>' + m[1] + '</h4>' +
-            (conteudo || '<span class="dim">Sem cobertura identificada no mapa consultado.</span>') +
-            (!porRua && extra.gps_coleta ? gpsColetaLinha(m[0], coletaGps, ids) : '') +
+            (conteudo || (fora ? '<span class="dim">Sem cobertura identificada junto à frente.</span>'
+              : '<span class="dim">Sem cobertura identificada no mapa consultado.</span>')) +
+            (!porRua && extra.gps_coleta ? gpsColetaLinha(m[0], coletaGps, ids, fora) : '') +
+            (fora ? '<p class="linha dim">Excluídos pela regra dos 15 m (frente longe da área, sem GPS do roteiro junto à frente): ' +
+              esc(Object.keys(fora).sort().map(function (r) { return r + ' (frente a ' + fora[r] + ' m da área)'; }).join('; ')) + '</p>' : '') +
             (m[0] === 'vidro' ? frente : '') + '</div>';
         }).join('');
       if (!ids.length) {
@@ -453,6 +468,28 @@
           });
       });
     }
+    // Ciclo 15: roteiros só parciais na porta, longe da frente e sem GPS junto a ela.
+    function excluidosValidos(d) {
+      var mods = ['organicos', 'verdes', 'vidro', 'seletiva'];
+      return Object.values(d.ruas || {}).every(function (info) {
+        return Object.keys(info.porParcela || {}).every(function (n) {
+          return info.porParcela[n].every(function (it, i) {
+            if (!it || it.excluidos === undefined) return true;
+            var e = it.excluidos, ids = ((info.portas[n] || [])[i] || [])[2] || [];
+            if (!e || typeof e !== 'object' || Array.isArray(e) || !Object.keys(e).length) return false;
+            return Object.keys(e).every(function (m) {
+              var rs = e[m];
+              return mods.indexOf(m) >= 0 && rs && typeof rs === 'object' && !Array.isArray(rs) && Object.keys(rs).length > 0 &&
+                Object.keys(rs).every(function (r) {
+                  return Number.isInteger(rs[r]) && rs[r] >= 15 && !(it.coleta && it.coleta[r]) && ids.some(function (id) {
+                    return ((((d.trechos[id] || {})[m]) || {}).parcial || []).indexOf(r) >= 0;
+                  });
+                });
+            });
+          });
+        });
+      });
+    }
     function gpsColetaValido(d) {
       var mods = ['convencional', 'organicos', 'verdes', 'vidro', 'seletiva'];
       var gc = d.gps_coleta;
@@ -486,6 +523,7 @@
     if ((d.versao !== 1 && d.versao !== 2) || (temSeletiva && d.seletiva !== dados.gerado_em) || !d.trechos || !d.ruas ||
         !Object.keys(d.ruas).length || !d.vidro || !Number.isFinite(d.raio_m)) return false;
     if (!gpsColetaValido(d)) return false;
+    if (!excluidosValidos(d)) return false;
     return Object.values(d.trechos).every(function (t) {
       return metrosValidos(t) && ['convencional', 'organicos', 'verdes', 'vidro', 'seletiva'].every(function (m) {
         return !t[m] || Object.entries(t[m]).every(function (par) {
@@ -797,7 +835,8 @@
         periodos.join(', ') + '. Índice gerado em ' + dataLocal(extra.gerado_em.slice(0, 10)) + '.' +
         (extra.gps_coleta ? ' GPS de coleta · posições do período de coleta declarado nos despachos (Relatório 4), a até ' + extra.raio_m +
           ' m da frente, de ' + extra.gps_coleta.periodo.map(dataLocal).join(' a ') +
-          '; verdes identificados pela data do calendário da Prefeitura. É evidência de passagem, não confirmação de atendimento; a ausência de GPS não indica falta de coleta.' : '');
+          '; verdes identificados pela data do calendário da Prefeitura. É evidência de passagem, não confirmação de atendimento; a ausência de GPS não indica falta de coleta.' : '') +
+        (temExcluidos(extra) ? ' Regra dos 15 m · na consulta por número, seletiva, vidro, verdes e orgânicos omitem o roteiro só parcial no trecho quando a frente do lote fica a mais de 15 m da área e não há GPS do roteiro junto à frente; a convencional não entra, porque faz puxadas.' : '');
     }
     status('Pronto. Digite sua rua (e o número da porta, se quiser).');
     if (input.value) mostrarSugestoes(input.value);
