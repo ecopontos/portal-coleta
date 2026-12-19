@@ -445,7 +445,15 @@
     if (!elementos.length) return;
     var parcelas = extra.ruas[rua].portas[numero];
     function renderizar(el, area, carregando) {
-      var gps = parcelas[Number(el.dataset.parcela)][3];
+      var parcela = parcelas[Number(el.dataset.parcela)];
+      var gps = parcela[3];
+      var noTrecho = {};
+      (parcela[2] || []).forEach(function (id) {
+        var c = ((extra.trechos[id] || {}).vidro) || {};
+        ['integral', 'parcial'].forEach(function (k) {
+          (c[k] || []).forEach(function (r) { noTrecho[r] = true; });
+        });
+      });
       var rotas = Array.from(new Set((area ? area.rotas : []).concat(Object.keys(gps)))).sort();
       var linhas = rotas.map(function (rota) {
         var fontes = [];
@@ -455,7 +463,7 @@
         else if (!extra.vidro[rota]) fontes.push('sem base GPS para este roteiro');
         return '<p class="linha"><strong>' + esc(rota) + '</strong> · ' + esc(fontes.join(' · ')) + '</p>' +
           (gps[rota] ? '<p class="linha dim">GPS na etapa declarada de coleta: ' + esc(gps[rota].map(dataLocal).join(', ')) + '</p>' : '') +
-          planejado('vidro', rota);
+          (noTrecho[rota] ? '' : planejado('vidro', rota));
       }).join('');
       if (carregando) linhas += '<p class="linha dim">Consultando áreas de vidro…</p>';
       else if (!area) linhas += '<p class="linha dim">Não foi possível consultar as áreas de vidro. Recarregue a página para tentar novamente.</p>';
