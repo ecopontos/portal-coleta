@@ -771,7 +771,21 @@
         (!rotas.length && !rotasExibidas.length ? '<div class="res">Sem rota do caminhão da seletiva vinculada a esta rua.</div>' : '')) +
       (mensagem ? '<div class="res">' + esc(mensagem) + '</div>' : '') +
       rotasExibidas.map(function (r) { return cartao(r, numeroNoCartao); }).join('');
-    var outras = rotas.filter(function (r) { return rotasExibidas.indexOf(r) < 0; });
+    var comClasseSeletiva = null;
+    if (extra && extra.ruas && extra.ruas[ruaKey] && extra.trechos) {
+      var daRua = extra.ruas[ruaKey].trechos || [];
+      var achadas = {};
+      daRua.forEach(function (tid) {
+        var c = (extra.trechos[tid] || {}).seletiva;
+        if (!c) return;
+        (c.integral || []).forEach(function (r) { achadas[r] = 1; });
+        (c.parcial || []).forEach(function (r) { achadas[r] = 1; });
+      });
+      if (Object.keys(achadas).length) comClasseSeletiva = achadas;
+    }
+    var outras = rotas.filter(function (r) {
+      return rotasExibidas.indexOf(r) < 0 && (!comClasseSeletiva || comClasseSeletiva[r]);
+    });
     if (outras.length) {
       resultado.innerHTML += '<p class="aviso">' + (lugar
         ? 'Referência da rua pelo nome, que existe em mais de um bairro; sem confirmação para este local · '
