@@ -454,16 +454,33 @@
           (c[k] || []).forEach(function (r) { noTrecho[r] = true; });
         });
       });
-      var rotas = Array.from(new Set((area ? area.rotas : []).concat(Object.keys(gps)))).sort();
-      var linhas = rotas.map(function (rota) {
+      function fontesDe(rota) {
         var fontes = [];
-        if (area && area.rotas.includes(rota)) fontes.push('frente dentro da área mapeada');
+        if (area && area.rotas.indexOf(rota) >= 0) fontes.push('frente dentro da área mapeada');
         if (gps[rota]) fontes.push('GPS em ' + gps[rota].length +
           (gps[rota].length === 1 ? ' dia' : ' dias') + ' a até ' + extra.raio_m + ' m da frente');
         else if (!extra.vidro[rota]) fontes.push('sem base GPS para este roteiro');
-        return '<p class="linha"><strong>' + esc(rota) + '</strong> · ' + esc(fontes.join(' · ')) + '</p>' +
+        return fontes;
+      }
+      var rotas = Array.from(new Set((area ? area.rotas : []).concat(Object.keys(gps)))).sort();
+      // Rota que já aparece na cobertura do trecho recebe a evidência da frente na própria linha, sem repetir o roteiro.
+      if (area || Object.keys(gps).length) {
+        var mod = el.closest('.modalidade');
+        rotas.filter(function (r) { return noTrecho[r]; }).forEach(function (rota) {
+          var p = mod && Array.from(mod.querySelectorAll('p.linha')).find(function (x) {
+            var s = x.querySelector('strong');
+            return s && s.textContent === rota;
+          });
+          if (!p || p.dataset.frente) return;
+          p.dataset.frente = '1';
+          var f = fontesDe(rota);
+          if (f.length) p.appendChild(document.createTextNode(' · ' + f.join(' · ')));
+        });
+      }
+      var linhas = rotas.filter(function (r) { return !noTrecho[r]; }).map(function (rota) {
+        return '<p class="linha"><strong>' + esc(rota) + '</strong> · ' + esc(fontesDe(rota).join(' · ')) + '</p>' +
           (gps[rota] ? '<p class="linha dim">GPS na etapa declarada de coleta: ' + esc(gps[rota].map(dataLocal).join(', ')) + '</p>' : '') +
-          (noTrecho[rota] ? '' : planejado('vidro', rota));
+          planejado('vidro', rota);
       }).join('');
       if (carregando) linhas += '<p class="linha dim">Consultando áreas de vidro…</p>';
       else if (!area) linhas += '<p class="linha dim">Não foi possível consultar as áreas de vidro. Recarregue a página para tentar novamente.</p>';
