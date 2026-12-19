@@ -381,7 +381,7 @@
   }
 
   function outrasModalidades(rua, numero, parcelaSelecionada, lugar) {
-    if (!extra) return '<p class="aviso">As áreas dos roteiros estão indisponíveis.</p>';
+    if (!extra) return '<p class="aviso">As áreas dos roteiros estão indisponíveis. Recarregue a página para tentar de novo.</p>';
     var info = extra.ruas[rua];
     var parcelas = info && info.portas[numero];
     var porRua = numero === null;
@@ -835,11 +835,19 @@
     mostrarResultado(rua, null);
   });
 
-  function carregar(url) {
-    return fetch(url, { cache: 'no-store', signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined }).then(function (r) {
+  function carregar(url, ms) {
+    return fetch(url, { cache: 'no-store', signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms || 15000) : undefined }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     });
+  }
+
+  // Índice das áreas tem 19 MB: se a rede demorar ou falhar, tenta de novo antes de voltar a ficar indisponível.
+  function carregarComRetentativa(url) {
+    var ms = url === 'busca-modalidades.json' ? 45000 : 15000;
+    return carregar(url, ms).catch(function () {
+      return new Promise(function (ok) { setTimeout(ok, 700); }).then(function () { return carregar(url, ms); });
+    }).catch(function () { return null; });
   }
 
   function seletivaValida(d) {
@@ -855,9 +863,7 @@
       });
   }
 
-  Promise.all(['busca-coleta.json', 'busca-modalidades.json', 'busca-roteiros.json'].map(function (url) {
-    return carregar(url).catch(function () { return null; });
-  })).then(function (arquivos) {
+  Promise.all(['busca-coleta.json', 'busca-modalidades.json', 'busca-roteiros.json'].map(carregarComRetentativa)).then(function (arquivos) {
     temSeletiva = seletivaValida(arquivos[0]);
     dados = temSeletiva ? arquivos[0] : { ruas: {} };
     try {
