@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Malha de roteiros de coleta</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:grid;grid-template-columns:320px 1fr;font:14px/1.4 system-ui,"Segoe UI",sans-serif;color:#1d2b28}
+#painel{display:flex;flex-direction:column;min-height:0;padding:14px;gap:12px;border-right:1px solid #cfd8d5;background:#fff}
+h1{font-size:17px;margin:0}
+label{display:block}
+select,input[type=search]{width:100%;font:inherit;padding:7px;border:1px solid #9aa9a5;border-radius:4px;background:#fff;color:inherit}
+.campo>span{display:block;font-weight:600;margin-bottom:3px}
+#resumo{margin:0;color:#4a5b57}
+#lista{flex:1;min-height:80px;overflow:auto;border-top:1px solid #dfe6e4}
+#lista button{display:grid;grid-template-columns:14px 1fr auto;gap:8px;align-items:center;width:100%;padding:6px 4px;border:0;border-bottom:1px solid #eef2f1;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+#lista button:hover{background:#eef4f2}
+#lista button[aria-pressed=true]{background:#d8e8e3;font-weight:600}
+#lista i{width:14px;height:14px;border-radius:3px}
+#lista small{color:#4a5b57;font-weight:400}
+button.acao{font:inherit;padding:7px;border:1px solid #9aa9a5;border-radius:4px;background:#fff;cursor:pointer}
+#ruas{max-height:170px;overflow:auto;margin:4px 0 0;padding:0;list-style:none}
+#ruas button{width:100%;padding:5px;border:0;background:#eef4f2;font:inherit;text-align:left;cursor:pointer;margin-bottom:1px}
+.linha{display:inline-block;width:26px;border-top:4px solid #44615a;vertical-align:middle;margin-right:6px}
+.linha.p{border-top-style:dashed}.linha.r{border-top:2px dotted #44615a}
+.nota{font-size:12px;color:#4a5b57;margin:0}
+#mapa{height:100%;background:#eef0ee}
+.leaflet-popup-content table{border-collapse:collapse;margin-top:6px}
+.leaflet-popup-content td{padding:2px 8px 2px 0;vertical-align:top}
+:focus-visible{outline:2px solid #0b6b57;outline-offset:1px}
+@media(max-width:720px){body{grid-template-columns:1fr;grid-template-rows:50vh 50vh}#mapa{grid-row:1}#painel{border:0;overflow:auto}#lista{flex:none;max-height:none}}
+</style>
+</head>
+<body>
+<div id="painel">
+  <h1>Malha de roteiros de coleta</h1>
+  <label class="campo"><span>Coleta</span><select id="modalidade"></select></label>
+  <div class="campo"><label for="busca"><span style="font-weight:600">Rua</span></label><input type="search" id="busca" placeholder="Digite o nome da rua" autocomplete="off"><ul id="ruas"></ul></div>
+  <div>
+    <label><input type="checkbox" id="revisao"> Mostrar vínculos em revisão</label>
+    <label><input type="checkbox" id="fundo" checked> Mapa de fundo</label>
+  </div>
+  <p id="resumo" role="status"></p>
+  <button class="acao" id="todos" hidden>Mostrar todos os roteiros</button>
+  <div id="lista"></div>
+  <p class="nota"><span class="linha"></span>Atendido &nbsp; <span class="linha p"></span>Parcial &nbsp; <span class="linha r"></span>Em revisão</p>
+  <p class="nota" id="fonte"></p>
+</div>
+<div id="mapa"></div>
+<script src="vendor/leaflet.js"></script>
+<script src="malha.js"></script>
+<script>
+'use strict';
+(function () {
+  // Trecho: [id, nome, extensão, partes, [[roteiro, classe, metros dentro, metros inferidos], ...]]
+  var D = window.MALHA, el = function (id) { return document.getElementById(id); };
+  var CLASSES = ['Atendido', 'Atendido por continuidade', 'Parcial', 'Parcial isolado (em revisão)', 'Residual (em revisão)'];
+  var mapa = L.map('mapa', {preferCanvas: true, minZoom: 10, maxZoom: 20});
+  var fundo = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxNativeZoom: 19, maxZoom: 20, opacity: .55,
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(mapa);
+  var tela = L.canvas({tolerance: 5, padding: .3}), camada = L.layerGroup().addTo(mapa), destaque = L.layerGroup().addTo(mapa);
+  L.control.scale({imperial: false}).addTo(mapa);
+  var rotaAtiva = null;
+  D.trechos.forEach(function (t) { t.limites = L.latLngBounds([].concat.apply([], t[3])); });
+  function km(m) { return (m / 1000).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' km'; }
+  function norm(s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(); }
+  function criar(tag, texto, pai) { var e = document.createElement(tag); if (texto != null) e.textContent = texto; if (pai) pai.appendChild(e); return e; }
+  function limites(ts) { var b = L.latLngBounds([]); ts.forEach(function (t) { b.extend(t.limites); }); return b; }
+
+  D.modalidades.forEach(function (m, i) { var o = criar('option', m, el('modalidade')); o.value = i; });
+  var resumoGeral = criar('option', 'Todas (onde há roteiro)', el('modalidade')); resumoGeral.value = 'todas';
+  el('fonte').textContent = 'Fonte: ' + D.fonte + '. Trechos cadastrados: ' + D.trechos.length.toLocaleString('pt-BR') + '.';
+
+  function detalhe(t) {
+    var d = criar('div'); criar('strong', t[1] || 'Sem nome', d);
+    criar('div', 'Trecho ' + t[0] + ' · ' + Math.round(t[2]) + ' m', d);
+    if (!t[4].length) { criar('div', 'Sem roteiro na malha.', d); return d; }
+    var tab = criar('table', null, d);
+    t[4].slice().sort(function (a, b) { return D.roteiros[a[0]].m - D.roteiros[b[0]].m || a[1] - b[1]; }).forEach(function (v) {
+      var r = D.roteiros[v[0]], tr = criar('tr', null, tab);
+      criar('td', D.modalidades[r.m], tr);
+      var td = criar('td', null, tr); criar('b', r.n, td); if (r.d) criar('div', r.d, td);
+      criar('td', CLASSES[v[1]] + (v[1] ? ' · ' + Math.round(v[2]) + ' m dentro da área' : ''), tr);
+    });
+    return d;
+  }
+  function desenhar(t, estilo, dica) {
+    L.polyline(t[3], Object.assign({renderer: tela}, estilo)).bindTooltip((t[1] || 'Sem nome') + (dica ? ' · ' + dica : ''), {sticky: true})
+      .bindPopup(function () { return detalhe(t); }, {maxWidth: 420, maxHeight: 320}).addTo(camada);
+  }
+  function atualizar(enquadrar) {
+    camada.clearLayers(); el('lista').textContent = '';
+    var todas = el('modalidade').value === 'todas', mod = Number(el('modalidade').value), revisao = el('revisao').checked;
+    el('revisao').disabled = todas; el('todos').hidden = rotaAtiva === null;
+    if (todas) {
+      var n = [0, 0, 0];
+      D.trechos.forEach(function (t) {
+        var g = !t[4].length ? 2 : t[4].some(function (v) { return v[1] < 3; }) ? 0 : 1; n[g]++;
+        var rotas = t[4].filter(function (v) { return v[1] < 3; }).map(function (v) { return D.roteiros[v[0]].n; });
+        desenhar(t, {color: ['#0b6b57', '#c77700', '#c2263b'][g], weight: g ? 5 : 2.5, opacity: .85}, rotas.join(', '));
+      });
+      el('resumo').textContent = '';
+      [['#0b6b57', 'Com roteiro'], ['#c77700', 'Só em revisão'], ['#c2263b', 'Sem roteiro']].forEach(function (x, i) {
+        var p = criar('div', null, el('lista')); p.style.padding = '6px 4px';
+        var c = criar('i', null, p); c.style.cssText = 'display:inline-block;margin-right:8px;background:' + x[0];
+        p.appendChild(document.createTextNode(x[1] + ': ' + n[i].toLocaleString('pt-BR') + ' trechos'));
+      });
+      if (enquadrar) mapa.fitBounds(limites(D.trechos));
+      return;
+    }
+    var visiveis = [], por = {}, metros = 0, emRevisao = 0;
+    D.trechos.forEach(function (t) {
+      var vs = t[4].filter(function (v) { return D.roteiros[v[0]].m === mod; });
+      vs.forEach(function (v) { if (v[1] < 3) { var p = por[v[0]] = por[v[0]] || [0, 0]; p[0]++; p[1] += t[2]; } });
+      vs = vs.filter(function (v) { return (rotaAtiva === null || v[0] === rotaAtiva) && (v[1] < 3 || revisao); })
+        .sort(function (a, b) { return a[1] - b[1]; });
+      if (!vs.length) return;
+      visiveis.push(t); if (vs[0][1] < 3) metros += t[2]; else emRevisao++;
+      var c = vs[0][1];
+      desenhar(t, {color: D.roteiros[vs[0][0]].c, weight: c > 2 ? 3 : 4, opacity: c > 2 ? .7 : .9,
+        dashArray: c === 2 ? '9 6' : c > 2 ? '2 6' : null}, vs.map(function (v) { return D.roteiros[v[0]].n; }).join(', '));
+    });
+    D.roteiros.forEach(function (r, i) {
+      if (r.m !== mod) return;
+      var p = por[i] || [0, 0], b = criar('button', null, el('lista'));
+      b.setAttribute('aria-pressed', rotaAtiva === i);
+      criar('i', null, b).style.background = r.c;
+      var s = criar('span', r.n, b); if (r.d) { criar('br', null, s); criar('small', r.d, s); }
+      criar('small', km(p[1]), b);
+      b.onclick = function () { rotaAtiva = rotaAtiva === i ? null : i; var y = el('lista').scrollTop; atualizar(true); el('lista').scrollTop = y; };
+    });
+    el('resumo').textContent = (visiveis.length - emRevisao).toLocaleString('pt-BR') + ' trechos · ' + km(metros) + ' de vias' +
+      (emRevisao ? ' · mais ' + emRevisao.toLocaleString('pt-BR') + ' só em revisão' : '');
+    if (enquadrar && visiveis.length) mapa.fitBounds(limites(visiveis), {maxZoom: 16});
+  }
+
+  var nomes = {};
+  D.trechos.forEach(function (t) { if (t[1]) (nomes[t[1]] = nomes[t[1]] || []).push(t); });
+  var indice = Object.keys(nomes).sort().map(function (n) { return [norm(n), n]; });
+  el('busca').oninput = function () {
+    var q = norm(this.value.trim()).split(/\s+/).filter(Boolean); el('ruas').textContent = ''; destaque.clearLayers();
+    if (q.join('').length < 3) return;
+    var achados = indice.filter(function (x) { return q.every(function (p) { return x[0].indexOf(p) >= 0; }); });
+    achados.slice(0, 30).forEach(function (x) {
+      criar('button', x[1], criar('li', null, el('ruas'))).onclick = function () {
+        var ts = nomes[x[1]]; destaque.clearLayers();
+        ts.forEach(function (t) { L.polyline(t[3], {color: '#111', weight: 12, opacity: .3, interactive: false}).addTo(destaque); });
+        mapa.fitBounds(limites(ts), {maxZoom: 17});
+        if (ts.length === 1) L.popup({maxWidth: 420, maxHeight: 320}).setLatLng(ts[0].limites.getCenter()).setContent(detalhe(ts[0])).openOn(mapa);
+      };
+    });
+    if (!achados.length) criar('li', 'Nenhuma rua encontrada.', el('ruas'));
+    else if (achados.length > 30) criar('li', 'Mais ' + (achados.length - 30) + ' ruas. Digite mais letras.', el('ruas'));
+  };
+  el('modalidade').onchange = function () { rotaAtiva = null; atualizar(true); };
+  el('revisao').onchange = function () { atualizar(false); };
+  el('todos').onclick = function () { rotaAtiva = null; atualizar(true); };
+  el('fundo').onchange = function () { if (this.checked) fundo.addTo(mapa); else fundo.remove(); };
+  // Ligação direta: #modalidade=Vidro&roteiro=SV03
+  var h = new URLSearchParams(location.hash.slice(1)), m = D.modalidades.indexOf(h.get('modalidade'));
+  if (h.get('modalidade') === 'todas') el('modalidade').value = 'todas'; else if (m >= 0) el('modalidade').value = m;
+  if (h.get('roteiro')) D.roteiros.forEach(function (r, i) { if (r.m === Number(el('modalidade').value) && r.n === h.get('roteiro')) rotaAtiva = i; });
+  mapa.setView([-27.6, -48.5], 11); atualizar(true);
+}());
+</script>
+</body>
+</html>
