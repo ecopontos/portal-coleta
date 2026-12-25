@@ -24,39 +24,60 @@ var BuscaResposta = (function () {
     itens.forEach(function (item) { if (lista.indexOf(item) < 0) lista.push(item); });
   }
 
+  function dataLocal(d) {
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  // Exceção ao horário do roteiro: pedaço com dias próprios (ES2M* só na segunda) ou alta temporada, que vale entre
+  // inicio e fim. Sem trechos, vale para o roteiro todo.
+  function horarioNoTrecho(horarios, mod, rota, id, hoje) {
+    var area = (horarios.areas || []).filter(function (a) {
+      return a.modalidade === mod && a.roteiro === rota && (!a.trechos || a.trechos.indexOf(Number(id)) >= 0) &&
+        (!a.inicio || (a.inicio <= hoje && hoje <= a.fim));
+    })[0];
+    return area || ((horarios.roteiros || {})[mod] || {})[rota] || {};
+  }
+
   function resposta(opts) {
     var resultado = {cartoes:[], outros:[]};
     var alvo = opts.porta || opts.ponto;
     if (!alvo || !alvo.trechos || !alvo.trechos.length) return resultado;
     var indice = opts.extra;
     var horarios = opts.dias || {};
+    var hoje = opts.hoje || dataLocal(new Date());
     var coletaTrecho = opts.coletaTrecho || {};
     var metade = opts.metade || {};
     ORDEM.forEach(function (mod) {
-      var rotas = [], classificado = true;
+      var rotas = [], onde = {}, classificado = true;
+      function passa(rota, id) {
+        unir(rotas, [rota]);
+        (onde[rota] = onde[rota] || []).push(id);
+      }
       alvo.trechos.forEach(function (id) {
         var trecho = indice.trechos[id];
         var classe = (trecho && trecho[mod]) || {};
         var ausentes = (indice.ausentes || {})[mod] || [];
         if (!trecho || ausentes.indexOf(id) >= 0) classificado = false;
-        unir(rotas, classe.integral || []);
+        (classe.integral || []).forEach(function (r) { passa(r, id); });
         var codigo = (trecho || {}).codigo;
         var gps = coletaTrecho[codigo] || {};
         var cob = metade[codigo] || {};
-        (classe.parcial || []).forEach(function (r) { if (gps[r] || cob[r] >= 0.5) unir(rotas, [r]); });
+        (classe.parcial || []).forEach(function (r) { if (gps[r] || cob[r] >= 0.5) passa(r, id); });
       });
       if (mod === 'vidro' && alvo.vidro) unir(rotas, alvo.vidro);
       if (!rotas.length) {
         if (classificado) resultado.outros.push(mod);
         return;
       }
-      var dias = [], horas = [], faixas = [], calendario = false, divergente = false;
+      var dias = [], horas = [], faixas = [], calendario = false, divergente = false, ampliada = '';
       rotas.forEach(function (rota) {
-        var item = ((horarios.roteiros || {})[mod] || {})[rota] || {};
-        unir(dias, item.dias || []);
-        unir(faixas, item.faixas || []);
-        unir(horas, item.horas || []);
-        divergente = divergente || !!item.divergente;
+        (onde[rota] || [null]).forEach(function (id) {
+          var item = horarioNoTrecho(horarios, mod, rota, id, hoje);
+          unir(dias, item.dias || []);
+          unir(faixas, item.faixas || []);
+          unir(horas, item.horas || []);
+          divergente = divergente || !!item.divergente;
+          if (item.fim) ampliada = item.fim.slice(8) + '/' + item.fim.slice(5, 7);
+        });
         calendario = calendario || !!(((horarios.calendario || {})[mod] || {})[rota] || []).length;
       });
       dias.sort();
@@ -64,7 +85,8 @@ var BuscaResposta = (function () {
         situacao:opts.porta ? 'Passa na frente do seu lote' : 'No ponto marcado',
         escala:escalaSemanal(dias), diasTexto:textoDias(dias) || (calendario ? 'Datas divulgadas no calendário da PMF' : 'Dias não informados'),
         horario:textoHorario(faixas, horas), divergente:divergente,
-        nota:'Previsto — dias e horários descritos nos roteiros da PMF' + (divergente ? ' · Horário pode variar' : '')});
+        nota:'Previsto — dias e horários descritos nos roteiros da PMF' + (divergente ? ' · Horário pode variar' : '') +
+          (ampliada ? ' · Coleta ampliada na alta temporada, até ' + ampliada : '')});
     });
     return resultado;
   }
